@@ -2,7 +2,7 @@
 "use strict";
 
 const LARGURA = 1280, ALTURA = 720, PASSO_MS = 1000 / 60;
-const VERSAO = "3.1";
+const VERSAO = "3.2";
 const CELULAR = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
   (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
 
@@ -149,7 +149,12 @@ function carregarSave() {
   return s;
 }
 const SAVE = carregarSave();
-function gravarSave() { try { localStorage.setItem(CHAVE_SAVE, JSON.stringify(SAVE)); } catch (e) { console.warn("save", e); } }
+function gravarLocal() { try { localStorage.setItem(CHAVE_SAVE, JSON.stringify(SAVE)); } catch (e) { console.warn("save", e); } }
+function gravarSave() {
+  SAVE._mod = Math.max(Date.now(), (SAVE._mod || 0) + 1);
+  gravarLocal();
+  if (typeof NUVEM !== "undefined") NUVEM.agendarEnvio();
+}
 const stat = (k) => SAVE.stats[k] || 0;
 const somarStat = (k, v = 1) => { SAVE.stats[k] = (SAVE.stats[k] || 0) + v; };
 const maxStat = (k, v) => { if (v > (SAVE.stats[k] || 0)) SAVE.stats[k] = v; };
@@ -576,6 +581,7 @@ const dica = (teclado, toque) => (TOQUE.ativo ? toque : teclado);
 function instalarEntrada() {
   addEventListener("keydown", (e) => {
     AUDIO.destravar();
+    if (e.target && /INPUT|TEXTAREA|BUTTON/.test(e.target.tagName)) return; // digitando no formulário de conta
     if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) e.preventDefault();
     if (!e.repeat) ENTRADA.eventos.push({ tipo: "tecla", code: e.code });
     ENTRADA.teclas.add(e.code);

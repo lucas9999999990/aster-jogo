@@ -55,7 +55,8 @@ class TelaMenu {
   constructor() {
     this.sel = 0; this.modo = (SAVE.modo | 0) % 2; this.t = 0; AUDIO.tocarMusica("menu");
   }
-  itens() { const l = ["JOGAR", "HANGAR", "MELHORIAS", "CONQUISTAS", "OPÇÕES"]; if (podeInstalar()) l.push("INSTALAR APP"); return l; }
+  itens() { const l = ["JOGAR", "HANGAR", "MELHORIAS", "CONQUISTAS", "RANKING", NUVEM.logado() ? "CONTA" : "ENTRAR / CRIAR CONTA", "OPÇÕES"]; if (podeInstalar()) l.push("INSTALAR APP"); return l; }
+  posItem(i, n) { const esp = n > 7 ? 46 : 50; return 236 + i * esp; }
   escolher(it) {
     AUDIO.tocar("ok");
     if (it === "JOGAR") { SAVE.modo = this.modo; gravarSave(); irPara(new TelaJogo(this.modo)); }
@@ -63,6 +64,8 @@ class TelaMenu {
     else if (it === "MELHORIAS") empilhar(new TelaMelhorias());
     else if (it === "CONQUISTAS") empilhar(new TelaConquistas());
     else if (it === "OPÇÕES") empilhar(new TelaOpcoes());
+    else if (it === "RANKING") empilhar(new TelaRanking(this.modo));
+    else if (it === "CONTA" || it === "ENTRAR / CRIAR CONTA") empilhar(new TelaConta());
     else if (it === "INSTALAR APP") {
       if (INSTALAR.prompt) { INSTALAR.prompt.prompt(); INSTALAR.prompt.userChoice.finally(() => { INSTALAR.prompt = null; }); }
       else empilhar(new TelaInstalar(instantaneo()));
@@ -74,8 +77,8 @@ class TelaMenu {
       const p = cliqueMenu(ev);
       if (p) {
         itens.forEach((it, i) => {
-          const y = 270 + i * 58;
-          if (dentro(p, 110, y - 26, 440, 52)) { this.sel = i; if (it === "JOGAR" && p[0] > 300) { this.modo = 1 - this.modo; AUDIO.tocar("menu"); } else this.escolher(it); }
+          const y = this.posItem(i, itens.length);
+          if (dentro(p, 110, y - 22, 440, 44)) { this.sel = i; if (it === "JOGAR" && p[0] > 300) { this.modo = 1 - this.modo; AUDIO.tocar("menu"); } else this.escolher(it); }
         });
         if (dentro(p, 780, 160, 300, 380)) this.escolher("HANGAR");
       }
@@ -94,21 +97,23 @@ class TelaMenu {
     FUNDO.desenhar(c);
     tituloBrilhante(c, "ASTER", 120, AMARELO, 330, 120, true);
     texto(c, `v${VERSAO}`, 13, COR_SUAVE, 330, 186, "center");
+    if (NUVEM.logado()) texto(c, `PILOTO: ${NUVEM.apelido || "conectado"}`, 15, COR_DESTAQUE, LARGURA - 26, 22, "topright");
+    else if (NUVEM.configurada()) texto(c, "VISITANTE · progresso salvo só neste aparelho", 14, AMARELO, LARGURA - 26, 22, "topright");
     itens.forEach((it, i) => {
-      const y = 270 + i * 58, at = i === this.sel;
+      const y = this.posItem(i, itens.length), at = i === this.sel;
       const txt = it === "JOGAR" ? `JOGAR   <  ${["CAMPANHA", "BOSS RUSH"][this.modo]}  >` : it;
       if (at) {
         const pul = 0.5 + 0.5 * Math.sin(this.t * 0.12);
-        retArred(c, 120, y - 22, 420, 44, 10); c.fillStyle = "rgb(0,50,55)"; c.fill();
+        retArred(c, 120, y - 20, 420, 40, 10); c.fillStyle = "rgb(0,50,55)"; c.fill();
         c.strokeStyle = css(misturar(COR_DESTAQUE, BRANCO, pul * 0.3)); c.lineWidth = 2; c.stroke();
         c.fillStyle = css(COR_DESTAQUE); c.beginPath(); c.moveTo(134, y - 7); c.lineTo(146, y); c.lineTo(134, y + 7); c.fill();
       }
-      texto(c, txt, at ? 24 : 21, it === "INSTALAR APP" && !at ? AMARELO : at ? COR_DESTAQUE : BRANCO, 162, y, "midleft");
+      texto(c, txt, at ? 23 : 20, (it === "INSTALAR APP" || it === "ENTRAR / CRIAR CONTA") && !at ? AMARELO : at ? COR_DESTAQUE : BRANCO, 162, y, "midleft");
     });
     if (this.sel === 0) {
       let d = this.modo === 0 ? "Atravesse setores, enfrente ondas e derrote o chefe de cada setor." : "Somente chefes, um atrás do outro. Quanto você aguenta?";
       if (TOQUE.ativo) d += "  (toque no modo para trocar)";
-      texto(c, d, 14, COR_SUAVE, 130, 270 + itens.length * 58 + 6);
+      texto(c, d, 14, COR_SUAVE, 130, this.posItem(itens.length, itens.length) - 12);
     }
     const idx = SAVE.nave_sel;
     desenharNaveVitrine(c, idx, 930, 300, this.t, false, CORES_RASTRO[SAVE.rastro % CORES_RASTRO.length][1]);
@@ -587,6 +592,7 @@ class TelaResultado {
     if (p.pontos > SAVE.recorde) SAVE.recorde = p.pontos | 0;
     this.novoRecorde = (p.pontos | 0) > (p.recordeAntigo | 0) && p.pontos > 0;
     maxStat("setor_max", p.setor); verificarConquistas(); gravarSave(); AUDIO.tocarMusica("menu");
+    NUVEM.registrarPontuacao(p.pontos, p.modo, p.setor, p.jog.idx | 0);
   }
   acao(i) { AUDIO.tocar("ok"); irPara(i === 0 ? new TelaJogo(this.p.modo) : new TelaMenu()); }
   eventos(evs) {
@@ -627,7 +633,124 @@ class TelaResultado {
     texto(c, `+${formatar(this.total * k)}`, 24, [150, 240, 255], px + pw - 60, py + 376, "topright");
     texto(c, `Saldo no hangar: ${formatar(SAVE.creditos)}`, 14, COR_SUAVE, px + pw - 60, py + 414, "topright");
     if (p.conquistasPartida.length) texto(c, `${p.conquistasPartida.length} conquista(s) desbloqueada(s) nesta partida!`, 14, AMARELO, x2, py + 446);
+    if (NUVEM.configurada() && p.pontos > 0) texto(c, NUVEM.logado() ? "Pontuação enviada ao ranking!" : "Entre numa conta (menu) para colocar essa pontuação no ranking.",
+      14, NUVEM.logado() ? COR_DESTAQUE : AMARELO, LARGURA / 2, py + ph - 108, "center");
     ["JOGAR NOVAMENTE", "MENU PRINCIPAL"].forEach((t, i) => desenharBotao(c, LARGURA / 2 - 250 + i * 270, py + ph - 80, 230, 46, t, i === this.sel));
+  }
+}
+
+// ---------------------------------------------------------------- conta de piloto
+class TelaConta {
+  constructor() {
+    this.t = 0; this.confirmarSair = 0;
+    if (NUVEM.configurada() && !NUVEM.logado()) FORM_CONTA.abrir("entrar", () => { if (!NUVEM.logado() && topo() === this) desempilhar(); });
+  }
+  botoes() { return [["SINCRONIZAR AGORA", LARGURA / 2 - 300, 500], [this.confirmarSair > 0 ? "TOQUE DE NOVO P/ SAIR" : "SAIR DA CONTA", LARGURA / 2 + 30, 500]]; }
+  eventos(evs) {
+    for (const ev of evs) {
+      const p = cliqueMenu(ev);
+      if ((p && dentro(p, ...BOTAO_VOLTAR)) || (ev.tipo === "tecla" && tem(K_VOLTAR, ev.code))) { AUDIO.tocar("menu"); desempilhar(); return; }
+      if (!p || !NUVEM.logado()) continue;
+      this.botoes().forEach(([txt, x, y], i) => {
+        if (!dentro(p, x, y, 270, 50)) return;
+        if (i === 0) { AUDIO.tocar("ok"); NUVEM.sincronizar(); }
+        else if (this.confirmarSair > 0) { AUDIO.tocar("ok"); NUVEM.sair(); desempilhar(); }
+        else { AUDIO.tocar("erro"); this.confirmarSair = 180; }
+      });
+    }
+  }
+  atualizar() { this.t++; FUNDO.atualizar(); if (this.confirmarSair > 0) this.confirmarSair--; }
+  desenhar(c) {
+    FUNDO.desenhar(c);
+    desenharBotaoVoltar(c);
+    tituloBrilhante(c, "CONTA DE PILOTO", 42, AMARELO, LARGURA / 2, 70, false);
+    const px = LARGURA / 2 - 380, py = 140, pw = 760, ph = 430;
+    painel(c, px, py, pw, ph, CIANO, 215);
+    if (!NUVEM.configurada()) {
+      texto(c, "O modo online ainda não foi ativado nesta versão do jogo.", 20, COR_TEXTO, LARGURA / 2, py + 180, "center");
+      texto(c, "Seu progresso continua salvo neste aparelho.", 16, COR_SUAVE, LARGURA / 2, py + 220, "center");
+      return;
+    }
+    if (!NUVEM.logado()) { texto(c, "Entre ou crie sua conta no formulário.", 20, COR_TEXTO, LARGURA / 2, py + 200, "center"); return; }
+    texto(c, "APELIDO NO RANKING", 14, COR_SUAVE, px + 50, py + 40);
+    texto(c, NUVEM.apelido || "...", 34, COR_DESTAQUE, px + 50, py + 62);
+    texto(c, "E-MAIL", 14, COR_SUAVE, px + 50, py + 130);
+    texto(c, NUVEM.sessao.user.email || "", 20, BRANCO, px + 50, py + 152);
+    texto(c, "PROGRESSO", 14, COR_SUAVE, px + 420, py + 40);
+    [[`${SAVE.naves.length}/${NAVES.length} naves`, BRANCO], [`${UPGRADES.filter((u) => nivelUpg(u[0]) >= u[3].length).length}/${UPGRADES.length} melhorias no máximo`, BRANCO],
+      [`${SAVE.conquistas.length}/${CONQUISTAS.length} conquistas`, BRANCO], [`${formatar(SAVE.creditos)} créditos`, [150, 240, 255]], [`Recorde ${formatar(SAVE.recorde)}`, AMARELO]]
+      .forEach(([t, cor], i) => texto(c, t, 18, cor, px + 420, py + 64 + i * 30));
+    const est = NUVEM.ocupado ? "Sincronizando..." : NUVEM.estado || "Conectado";
+    const ok = /salvo|Conectado/i.test(est);
+    diamante(c, px + 60, py + 262, 9, ok ? VERDE : NUVEM.ocupado ? AMARELO : VERMELHO);
+    texto(c, est, 17, ok ? VERDE : NUVEM.ocupado ? AMARELO : VERMELHO, px + 80, py + 262, "midleft");
+    if (NUVEM.ultimoSync) { const d = new Date(NUVEM.ultimoSync); texto(c, `Último envio: ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`, 14, COR_SUAVE, px + 80, py + 290); }
+    texto(c, "Seu progresso é salvo na nuvem sozinho. Entre com o mesmo e-mail em outro aparelho para continuar de onde parou.", 13, COR_SUAVE, LARGURA / 2, py + 330, "center");
+    this.botoes().forEach(([txt, x, y], i) => desenharBotao(c, x, y, 270, 50, txt, true, i === 1 ? (this.confirmarSair > 0 ? VERMELHO : [255, 150, 160]) : COR_DESTAQUE));
+  }
+}
+
+// ---------------------------------------------------------------- ranking online
+class TelaRanking {
+  constructor(modo = 0) { this.modo = modo; this.lista = null; this.erro = ""; this.scroll = 0; this.alvo = 0; this.t = 0; this.carregar(); }
+  async carregar() {
+    this.lista = null; this.erro = ""; this.scroll = this.alvo = 0;
+    const modo = this.modo;
+    if (!NUVEM.configurada()) { this.erro = "O ranking online ainda não foi ativado."; return; }
+    try { await NUVEM.enviarPendentes(); const l = await NUVEM.ranking(modo); if (modo === this.modo) this.lista = l || []; }
+    catch (e) { if (modo === this.modo) this.erro = e.message; }
+  }
+  trocarModo() { this.modo = 1 - this.modo; AUDIO.tocar("menu"); this.carregar(); }
+  eventos(evs) {
+    const maxS = Math.max(0, (this.lista ? this.lista.length : 0) - 8);
+    for (const ev of evs) {
+      const p = cliqueMenu(ev);
+      if (p && dentro(p, ...BOTAO_VOLTAR)) { desempilhar(); return; }
+      if (p && dentro(p, LARGURA / 2 - 230, 92, 460, 40)) this.trocarModo();
+      if (p && !NUVEM.logado() && NUVEM.configurada() && dentro(p, LARGURA / 2 - 160, ALTURA - 76, 320, 44)) { AUDIO.tocar("ok"); empilhar(new TelaConta()); }
+      if (ev.tipo === "move" && (ev.toque || ev.botoes & 1) && ev.dy) { this.alvo = clamp(this.alvo - ev.dy / 52, 0, maxS); this.scroll = this.alvo; }
+      if (ev.tipo === "roda") this.alvo = clamp(Math.round(this.alvo) + ev.dy, 0, maxS);
+      if (ev.tipo === "tecla") {
+        if (tem(K_VOLTAR, ev.code)) { desempilhar(); return; }
+        if (tem(K_ESQ, ev.code) || tem(K_DIR, ev.code)) this.trocarModo();
+        else if (tem(K_CIMA, ev.code)) this.alvo = Math.max(0, Math.round(this.alvo) - 1);
+        else if (tem(K_BAIXO, ev.code)) this.alvo = Math.min(maxS, Math.round(this.alvo) + 1);
+        else if (ev.code === "KeyR") this.carregar();
+      }
+    }
+  }
+  atualizar() { this.t++; FUNDO.atualizar(); this.scroll += (this.alvo - this.scroll) * 0.25; }
+  desenhar(c) {
+    FUNDO.desenhar(c);
+    desenharBotaoVoltar(c);
+    tituloBrilhante(c, "RANKING DOS PILOTOS", 40, AMARELO, LARGURA / 2, 46, false);
+    retArred(c, LARGURA / 2 - 230, 92, 460, 40, 10); c.fillStyle = "rgb(0,40,45)"; c.fill(); c.strokeStyle = css(COR_DESTAQUE); c.lineWidth = 2; c.stroke();
+    texto(c, `<   ${["CAMPANHA", "BOSS RUSH"][this.modo]}   >`, 20, COR_DESTAQUE, LARGURA / 2, 112, "center");
+    const px = LARGURA / 2 - 480, pw = 960, alt = 52, y0 = 176, vis = 8;
+    [["#", px + 40, "center"], ["PILOTO", px + 90, "midleft"], ["NAVE", px + 470, "midleft"], ["SETOR", px + 740, "center"], ["PONTOS", px + pw - 30, "midright"]]
+      .forEach(([t, x, a]) => texto(c, t, 13, COR_SUAVE, x, y0 - 16, a));
+    if (this.erro) { texto(c, this.erro, 18, VERMELHO, LARGURA / 2, 330, "center"); texto(c, dica("R para tentar de novo", "Volte e abra o ranking de novo"), 14, COR_SUAVE, LARGURA / 2, 366, "center"); }
+    else if (!this.lista) texto(c, "Carregando ranking" + ".".repeat(1 + (this.t / 15 | 0) % 3), 18, COR_TEXTO, LARGURA / 2, 330, "center");
+    else if (!this.lista.length) texto(c, "Ninguém pontuou neste modo ainda. Seja o primeiro!", 18, AMARELO, LARGURA / 2, 330, "center");
+    else {
+      c.save(); c.beginPath(); c.rect(px, y0, pw, vis * alt); c.clip();
+      this.lista.forEach((r, i) => {
+        const y = y0 + (i - this.scroll) * alt;
+        if (y < y0 - alt || y > y0 + vis * alt) return;
+        const pos = r.posicao | 0, medalha = [AMARELO, [200, 210, 230], [220, 140, 70]][pos - 1];
+        const cor = r.eh_voce ? COR_DESTAQUE : medalha || [70, 90, 130];
+        painel(c, px, y + 3, pw, alt - 6, cor, r.eh_voce ? 220 : 170, !!medalha || r.eh_voce);
+        texto(c, `${pos}º`, 20, medalha || (r.eh_voce ? COR_DESTAQUE : BRANCO), px + 40, y + alt / 2, "center");
+        texto(c, r.apelido + (r.eh_voce ? "  (você)" : ""), 20, r.eh_voce ? COR_DESTAQUE : BRANCO, px + 90, y + alt / 2, "midleft");
+        const nv = NAVES[r.nave] || NAVES[0];
+        texto(c, nv.nome, 15, nv.cor, px + 470, y + alt / 2, "midleft");
+        texto(c, String(r.setor), 18, COR_TEXTO, px + 740, y + alt / 2, "center");
+        texto(c, formatar(r.pontos), 22, AMARELO, px + pw - 30, y + alt / 2, "midright");
+      });
+      c.restore();
+    }
+    if (NUVEM.configurada() && !NUVEM.logado()) desenharBotao(c, LARGURA / 2 - 160, ALTURA - 76, 320, 44, "ENTRAR PARA PARTICIPAR", true, AMARELO);
+    else texto(c, dica("ESQ/DIR trocar modo  ·  CIMA/BAIXO rolar  ·  ESC voltar", "Toque no modo para trocar  ·  arraste para rolar"), 14, AZUL_CLARO, LARGURA / 2, ALTURA - 50, "center");
   }
 }
 
@@ -639,6 +762,7 @@ function quadro(agora) {
   if (dt > 250) dt = PASSO_MS;
   fpsMed += (1000 / Math.max(1, dt) - fpsMed) * 0.05;
   const evs = ENTRADA.eventos.splice(0);
+  if (FORM_CONTA.aberto()) evs.length = 0;
   const t = topo();
   if (!t) return;
   t.eventos(evs);
@@ -688,7 +812,8 @@ async function iniciar() {
   carreg.txt = "Sintetizando trilha sonora...";
   await pSom;
   carreg.pronto = true;
-  verificarConquistas(); gravarSave();
+  verificarConquistas(); gravarLocal();
+  NUVEM.iniciar();
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) navigator.serviceWorker.register("sw.js").catch((e) => console.warn("sw", e));
 }
 iniciar();

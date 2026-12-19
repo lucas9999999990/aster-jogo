@@ -1,5 +1,5 @@
 // Service worker do ASTER: guarda o jogo inteiro no aparelho para funcionar sem internet.
-const VERSAO = "aster-v1";
+const VERSAO = "aster-v2";
 const ARQUIVOS = [
   "./",
   "index.html",
@@ -8,6 +8,7 @@ const ARQUIVOS = [
   "base.js",
   "entidades.js",
   "partida.js",
+  "nuvem.js",
   "telas.js",
   "aster1.png",
   "aster2.png",
@@ -107,6 +108,7 @@ self.addEventListener("activate", (e) => {
 });
 self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET") return;
+  if (new URL(e.request.url).origin !== location.origin) return; // ranking e conta: sempre pela internet
   e.respondWith(caches.match(e.request, { ignoreSearch: true }).then((r) => r || fetch(e.request).then((resp) => {
     if (resp.ok && new URL(e.request.url).origin === location.origin) { const cp = resp.clone(); caches.open(VERSAO).then((c) => c.put(e.request, cp)); }
     return resp;

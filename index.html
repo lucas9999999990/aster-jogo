@@ -23,15 +23,58 @@
   #girar span { color: #c8dcff; font-size: 17px; margin-top: 12px; font-weight: normal; }
   #girar div { width: 60px; height: 100px; border: 5px solid #00ffc8; border-radius: 12px; margin-bottom: 28px;
     animation: gira 2.4s ease-in-out infinite; }
+  #conta { position: fixed; inset: 0; display: none; align-items: flex-start; justify-content: center; z-index: 20;
+    background: rgba(2,4,12,.78); overflow-y: auto; -webkit-user-select: text; user-select: text; touch-action: auto;
+    font-family: 'Segoe UI', Roboto, Arial, sans-serif; }
+  #conta .caixa { width: min(440px, 92vw); margin: auto; margin-top: max(10px, calc(50vh - 260px)); margin-bottom: 10px; background: #08101f; border: 2px solid #00ffc8; border-radius: 14px;
+    padding: 18px 22px 16px; color: #c8dcff; box-shadow: 0 0 30px rgba(0,255,200,.25); box-sizing: border-box; }
+  #conta h2 { margin: 0 0 4px; color: #ffd700; font-size: 22px; letter-spacing: 2px; text-align: center; }
+  #conta p.sub { margin: 0 0 12px; font-size: 13px; color: #8296b9; text-align: center; }
+  #conta .abas { display: flex; gap: 8px; margin-bottom: 12px; }
+  #conta .abas button { flex: 1; background: #141a28; color: #c8dcff; border: 2px solid #46506a; }
+  #conta .abas button.ativa { background: #003c3c; color: #00ffc8; border-color: #00ffc8; }
+  #conta label { display: block; font-size: 13px; margin: 8px 0 3px; color: #8296b9; }
+  #conta input { width: 100%; box-sizing: border-box; padding: 10px 12px; font-size: 16px; border-radius: 8px;
+    border: 2px solid #2a3650; background: #03060f; color: #fff; outline: none; }
+  #conta input:focus { border-color: #00e6ff; }
+  #conta button { font: bold 15px 'Segoe UI', Roboto, Arial, sans-serif; padding: 11px; border-radius: 10px; cursor: pointer; }
+  #conta .principal { width: 100%; margin-top: 14px; background: #003c3c; color: #00ffc8; border: 2px solid #00ffc8; }
+  #conta .principal:disabled { opacity: .5; }
+  #conta .linhaBaixo { display: flex; justify-content: space-between; margin-top: 10px; }
+  #conta .link { background: none; border: none; color: #64dcff; padding: 6px 0; font-size: 14px; }
+  #conta .msg { min-height: 18px; margin-top: 10px; font-size: 14px; text-align: center; }
+  #conta .msg.erro { color: #ff5a6e; } #conta .msg.ok { color: #3cff78; }
+  @media (max-height: 520px) {
+    #conta .caixa { width: min(560px, 94vw); padding: 10px 16px; margin-top: 6px; }
+    #conta h2 { font-size: 17px; } #conta p.sub { display: none; }
+    #conta .abas { margin-bottom: 4px; } #conta .abas button, #conta button { padding: 7px; }
+    #conta label { margin: 4px 0 2px; font-size: 12px; } #conta input { padding: 7px 10px; }
+    #conta .principal { margin-top: 8px; } #conta .msg { margin-top: 4px; min-height: 14px; } #conta .linhaBaixo { margin-top: 2px; }
+  }
   @keyframes gira { 0%, 30% { transform: rotate(0deg); } 60%, 100% { transform: rotate(-90deg); } }
 </style>
 </head>
 <body>
 <canvas id="tela" width="1280" height="720"></canvas>
 <div id="girar"><div></div>GIRE O CELULAR<span>O ASTER é jogado com a tela na horizontal</span></div>
+<div id="conta"><form class="caixa" autocomplete="on" onsubmit="return false">
+  <h2 id="cTitulo">CONTA DE PILOTO</h2>
+  <p class="sub" id="cSub">Salve seu progresso na nuvem e entre no ranking.</p>
+  <div class="abas" id="cAbas"><button type="button" id="cAbaEntrar" class="ativa">ENTRAR</button><button type="button" id="cAbaCriar">CRIAR CONTA</button></div>
+  <div id="cCampoApelido"><label for="cApelido">Apelido no ranking (3 a 16 letras ou números)</label>
+    <input id="cApelido" maxlength="16" autocomplete="nickname" autocapitalize="off" spellcheck="false"></div>
+  <div id="cCampoEmail"><label for="cEmail">E-mail</label>
+    <input id="cEmail" type="email" autocomplete="email" autocapitalize="off" spellcheck="false"></div>
+  <div id="cCampoSenha"><label for="cSenha" id="cRotuloSenha">Senha</label>
+    <input id="cSenha" type="password" autocomplete="current-password" minlength="6"></div>
+  <button type="submit" class="principal" id="cEnviar">ENTRAR</button>
+  <div class="msg" id="cMsg"></div>
+  <div class="linhaBaixo"><button type="button" class="link" id="cEsqueci">Esqueci a senha</button><button type="button" class="link" id="cFechar">Voltar ao jogo</button></div>
+</form></div>
 <script src="base.js"></script>
 <script src="entidades.js"></script>
 <script src="partida.js"></script>
+<script src="nuvem.js"></script>
 <script src="telas.js"></script>
 </body>
 </html>
