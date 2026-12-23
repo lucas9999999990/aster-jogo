@@ -18,6 +18,36 @@ const EH_APP = matchMedia("(display-mode: standalone)").matches || matchMedia("(
 const EH_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
 function podeInstalar() { return !NATIVO && !EH_APP && (INSTALAR.prompt || EH_IOS || CELULAR); }
 
+// ---------------------------------------------------------------- aviso de versão nova (APK e programa do Windows)
+const NO_ANDROID = location.hostname === "appassets.androidplatform.net";
+const DA_LOJA = /AsterLoja/.test(navigator.userAgent); // na Play Store quem atualiza é a própria loja
+const BOTAO_ATUALIZAR = [LARGURA - 446, 54, 420, 46];
+const ATUALIZACAO = {
+  nova: null, _ultima: 0,
+  maior(a, b) { // "3.10" é maior que "3.9"
+    const x = String(a).split(".").map(Number), y = String(b).split(".").map(Number);
+    for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+    return false;
+  },
+  async verificar() {
+    if (!NATIVO || DA_LOJA || Date.now() - this._ultima < 3600000) return;
+    this._ultima = Date.now();
+    try {
+      const r = await fetch("https://lucas9999999990.github.io/aster-jogo/versao.json?t=" + Date.now(), { cache: "no-store" });
+      if (!r.ok) return;
+      const d = await r.json(), link = NO_ANDROID ? d.apk : d.exe;
+      if (!/^\d+(\.\d+){0,2}$/.test(d.versao) || !String(link).startsWith("https://github.com/lucas9999999990/aster-jogo/releases/download/")) return;
+      if (!this.maior(d.versao, VERSAO) || (this.nova && this.nova.versao === d.versao)) return;
+      this.nova = { versao: d.versao, link };
+      NOTIF.adicionar("VERSÃO NOVA DO ASTER", `A ${d.versao} já pode ser baixada pelo menu`, COR_DESTAQUE, "ok");
+    } catch (e) { this._ultima = 0; } // sem internet: tenta na próxima vez
+  },
+  baixar() {
+    if (!this.nova) return;
+    if (NO_ANDROID) location.href = this.nova.link; else window.open(this.nova.link); // abre no navegador do aparelho
+  },
+};
+
 class TelaInstalar {
   constructor(snap) { this.snap = snap; }
   eventos(evs) { for (const ev of evs) if (cliqueMenu(ev) || ev.tipo === "tecla") { desempilhar(); return; } }
@@ -53,10 +83,10 @@ class TelaCarregamento {
 // ---------------------------------------------------------------- menu principal
 class TelaMenu {
   constructor() {
-    this.sel = 0; this.modo = (SAVE.modo | 0) % 2; this.t = 0; this.confNova = 0; AUDIO.tocarMusica("menu");
+    this.sel = 0; this.modo = (SAVE.modo | 0) % 2; this.t = 0; this.confNova = 0; AUDIO.tocarMusica("menu"); ATUALIZACAO.verificar();
   }
   salva() { return partidaSalva(this.modo) || partidaSalva(1 - this.modo); }
-  itens() { const l = [...(this.salva() ? ["CONTINUAR"] : []), "JOGAR", "HANGAR", "MELHORIAS", "CONQUISTAS", "RANKING", NUVEM.logado() ? "CONTA" : "ENTRAR / CRIAR CONTA", "OPÇÕES"]; if (podeInstalar()) l.push("INSTALAR APP"); return l; }
+  itens() { const l = [...(this.salva() ? ["CONTINUAR"] : []), "JOGAR", "HANGAR", "MELHORIAS", "CONQUISTAS", "RANKING", NUVEM.logado() ? "CONTA" : "ENTRAR / CRIAR CONTA", "OPÇÕES"]; if (podeInstalar()) l.push("INSTALAR APP"); if (ATUALIZACAO.nova) l.push("BAIXAR ATUALIZAÇÃO"); return l; }
   posItem(i, n) { const esp = n > 8 ? 42 : n > 7 ? 46 : 50; return 236 + i * esp; }
   escolher(it) {
     if (it === "JOGAR" && partidaSalva(this.modo) && this.confNova <= 0) { this.confNova = 200; AUDIO.tocar("erro"); return; }
@@ -69,6 +99,7 @@ class TelaMenu {
     else if (it === "OPÇÕES") empilhar(new TelaOpcoes());
     else if (it === "RANKING") empilhar(new TelaRanking(this.modo));
     else if (it === "CONTA" || it === "ENTRAR / CRIAR CONTA") empilhar(new TelaConta());
+    else if (it === "BAIXAR ATUALIZAÇÃO") ATUALIZACAO.baixar();
     else if (it === "INSTALAR APP") {
       if (INSTALAR.prompt) { INSTALAR.prompt.prompt(); INSTALAR.prompt.userChoice.finally(() => { INSTALAR.prompt = null; }); }
       else empilhar(new TelaInstalar(instantaneo()));
@@ -83,7 +114,8 @@ class TelaMenu {
           const y = this.posItem(i, itens.length);
           if (dentro(p, 110, y - 21, 440, 41.9)) { this.sel = i; if (it === "JOGAR" && p[0] > 300 && this.confNova <= 0) { this.modo = 1 - this.modo; AUDIO.tocar("menu"); } else this.escolher(it); }
         });
-        if (dentro(p, 780, 160, 300, 380)) this.escolher("HANGAR");
+        if (ATUALIZACAO.nova && dentro(p, ...BOTAO_ATUALIZAR)) this.escolher("BAIXAR ATUALIZAÇÃO");
+        else if (dentro(p, 780, 160, 300, 380)) this.escolher("HANGAR");
       }
       if (ev.tipo === "tecla") {
         if (tem(K_CIMA, ev.code)) { this.sel = (this.sel - 1 + itens.length) % itens.length; AUDIO.tocar("menu"); }
@@ -113,7 +145,7 @@ class TelaMenu {
         c.fillStyle = css(COR_DESTAQUE); c.beginPath(); c.moveTo(134, y - 7); c.lineTo(146, y); c.lineTo(134, y + 7); c.fill();
       }
       if (conf) texto(c, dica("ENTER DE NOVO: APAGA A PARTIDA SALVA", "TOQUE DE NOVO: APAGA A SALVA"), 17, VERMELHO, 162, y, "midleft");
-      else texto(c, txt, at ? 23 : 20, (it === "CONTINUAR" || it === "INSTALAR APP" || it === "ENTRAR / CRIAR CONTA") && !at ? AMARELO : at ? COR_DESTAQUE : BRANCO, 162, y, "midleft");
+      else texto(c, txt, at ? 23 : 20, (it === "CONTINUAR" || it === "BAIXAR ATUALIZAÇÃO" || it === "INSTALAR APP" || it === "ENTRAR / CRIAR CONTA") && !at ? AMARELO : at ? COR_DESTAQUE : BRANCO, 162, y, "midleft");
     });
     if (itens[this.sel] === "CONTINUAR") {
       const q = new Date(salva.em), z = (n) => String(n).padStart(2, "0");
@@ -124,6 +156,7 @@ class TelaMenu {
       if (TOQUE.ativo) d += "  (toque no modo para trocar)";
       texto(c, d, 14, COR_SUAVE, 130, this.posItem(itens.length, itens.length) - 12);
     }
+    if (ATUALIZACAO.nova) desenharBotao(c, ...BOTAO_ATUALIZAR, `VERSÃO ${ATUALIZACAO.nova.versao}  ·  ${dica("CLIQUE", "TOQUE")} PARA BAIXAR`, true, AMARELO);
     const idx = SAVE.nave_sel;
     desenharNaveVitrine(c, idx, 930, 300, this.t, false, CORES_RASTRO[SAVE.rastro % CORES_RASTRO.length][1]);
     texto(c, NAVES[idx].nome, 26, COR_DESTAQUE, 930, 470, "center");
@@ -879,6 +912,7 @@ async function iniciar() {
     ENTRADA.eventos.push({ tipo: "tecla", code: "Escape" }); return "ok";
   };
   NUVEM.iniciar();
+  addEventListener("online", () => ATUALIZACAO.verificar());
   if (!NATIVO && "serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) navigator.serviceWorker.register("sw.js").catch((e) => console.warn("sw", e));
 }
 iniciar();

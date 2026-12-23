@@ -2,7 +2,7 @@
 "use strict";
 
 const LARGURA = 1280, ALTURA = 720, PASSO_MS = 1000 / 60;
-const VERSAO = "3.3";
+const VERSAO = "3.4";
 // Rodando dentro do aplicativo instalado (APK do Android ou programa do Windows)
 const NATIVO = location.hostname === "appassets.androidplatform.net" || location.protocol === "aster:";
 const CELULAR = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
