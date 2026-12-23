@@ -41,6 +41,8 @@
   #conta .principal { width: 100%; margin-top: 14px; background: #003c3c; color: #00ffc8; border: 2px solid #00ffc8; }
   #conta .principal:disabled { opacity: .5; }
   #conta .linhaBaixo { display: flex; justify-content: space-between; margin-top: 10px; }
+  #conta .principal.perigo { background: #4a0f1a; color: #ffb4be; border-color: #ff5a6e; }
+  #conta .privacidade { display: block; margin-top: 8px; font-size: 12px; text-align: center; color: #8296b9; }
   #conta .link { background: none; border: none; color: #64dcff; padding: 6px 0; font-size: 14px; }
   #conta .msg { min-height: 18px; margin-top: 10px; font-size: 14px; text-align: center; }
   #conta .msg.erro { color: #ff5a6e; } #conta .msg.ok { color: #3cff78; }
@@ -69,6 +71,7 @@
     <input id="cSenha" type="password" autocomplete="current-password" minlength="6"></div>
   <button type="submit" class="principal" id="cEnviar">ENTRAR</button>
   <div class="msg" id="cMsg"></div>
+  <a class="privacidade" id="cPrivacidade" href="https://lucas9999999990.github.io/aster-jogo/privacidade.html" target="_blank" rel="noopener">Política de privacidade</a>
   <div class="linhaBaixo"><button type="button" class="link" id="cEsqueci">Esqueci a senha</button><button type="button" class="link" id="cFechar">Voltar ao jogo</button></div>
 </form></div>
 <script src="base.js"></script>

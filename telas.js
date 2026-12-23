@@ -710,15 +710,16 @@ class TelaConta {
     this.t = 0; this.confirmarSair = 0;
     if (NUVEM.configurada() && !NUVEM.logado()) FORM_CONTA.abrir("entrar", () => { if (!NUVEM.logado() && topo() === this) desempilhar(); });
   }
-  botoes() { return [["SINCRONIZAR AGORA", LARGURA / 2 - 300, 500], [this.confirmarSair > 0 ? "TOQUE DE NOVO P/ SAIR" : "SAIR DA CONTA", LARGURA / 2 + 30, 500]]; }
+  botoes() { return [["SINCRONIZAR", LARGURA / 2 - 355, 500], [this.confirmarSair > 0 ? "TOQUE DE NOVO" : "SAIR DA CONTA", LARGURA / 2 - 115, 500], ["EXCLUIR CONTA", LARGURA / 2 + 125, 500]]; }
   eventos(evs) {
     for (const ev of evs) {
       const p = cliqueMenu(ev);
       if ((p && dentro(p, ...BOTAO_VOLTAR)) || (ev.tipo === "tecla" && tem(K_VOLTAR, ev.code))) { AUDIO.tocar("menu"); desempilhar(); return; }
       if (!p || !NUVEM.logado()) continue;
       this.botoes().forEach(([txt, x, y], i) => {
-        if (!dentro(p, x, y, 270, 50)) return;
+        if (!dentro(p, x, y, 230, 50)) return;
         if (i === 0) { AUDIO.tocar("ok"); NUVEM.sincronizar(); }
+        else if (i === 2) { AUDIO.tocar("erro"); FORM_CONTA.abrir("excluir", () => { if (!NUVEM.logado() && topo() === this) desempilhar(); }); }
         else if (this.confirmarSair > 0) { AUDIO.tocar("ok"); NUVEM.sair(); desempilhar(); }
         else { AUDIO.tocar("erro"); this.confirmarSair = 180; }
       });
@@ -751,7 +752,7 @@ class TelaConta {
     texto(c, est, 17, ok ? VERDE : NUVEM.ocupado ? AMARELO : VERMELHO, px + 80, py + 262, "midleft");
     if (NUVEM.ultimoSync) { const d = new Date(NUVEM.ultimoSync); texto(c, `Último envio: ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`, 14, COR_SUAVE, px + 80, py + 290); }
     texto(c, "Seu progresso é salvo na nuvem sozinho. Entre com o mesmo e-mail em outro aparelho para continuar de onde parou.", 13, COR_SUAVE, LARGURA / 2, py + 330, "center");
-    this.botoes().forEach(([txt, x, y], i) => desenharBotao(c, x, y, 270, 50, txt, true, i === 1 ? (this.confirmarSair > 0 ? VERMELHO : [255, 150, 160]) : COR_DESTAQUE));
+    this.botoes().forEach(([txt, x, y], i) => desenharBotao(c, x, y, 230, 50, txt, true, i === 1 ? (this.confirmarSair > 0 ? VERMELHO : [255, 200, 120]) : i === 2 ? [255, 110, 125] : COR_DESTAQUE));
   }
 }
 
@@ -887,7 +888,7 @@ async function iniciar() {
   const carreg = new TelaCarregamento();
   irPara(carreg);
   requestAnimationFrame((t) => { ultimo = t; quadro(t); });
-  try { const f = new FontFace("StarJout", "url(Starjout.ttf)"); await f.load(); document.fonts.add(f); FONTE_TITULO_OK = true; _brilho.clear(); } catch (e) {}
+  try { const f = new FontFace("AsterTitulo", "url(audiowide.woff2)"); await f.load(); document.fonts.add(f); FONTE_TITULO_OK = true; _brilho.clear(); } catch (e) {}
   let fi = 0, fs = 0;
   const atual = () => { carreg.frac = fi * 0.6 + fs * 0.4; };
   carreg.txt = "Preparando hangar e nebulosas...";

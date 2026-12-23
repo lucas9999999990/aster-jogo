@@ -1,10 +1,10 @@
 // Service worker do ASTER: guarda o jogo inteiro no aparelho para funcionar sem internet.
-const VERSAO = "aster-v4";
+const VERSAO = "aster-v5";
 const ARQUIVOS = [
   "./",
   "index.html",
   "manifest.json",
-  "Starjout.ttf",
+  "audiowide.woff2",
   "base.js",
   "entidades.js",
   "partida.js",
