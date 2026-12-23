@@ -7,7 +7,7 @@ on:
       versao:
         description: Versão que recebe o instalador
         required: true
-        default: v3.3
+        default: v3.4
 permissions:
   contents: write
 jobs:
@@ -27,7 +27,7 @@ jobs:
         run: |
           New-Item -ItemType Directory jogo | Out-Null
           Copy-Item ../*.html, ../*.js, ../*.json, ../*.png, ../*.jpg, ../*.mp3, ../*.ttf jogo
-          Remove-Item jogo/sw.js
+          Remove-Item jogo/sw.js, jogo/versao.json
           Copy-Item ../icone512.png icone.png
       - name: Montar o programa
         run: |
