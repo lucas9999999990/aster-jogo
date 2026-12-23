@@ -2,7 +2,7 @@
 const { app, BrowserWindow, protocol, shell, session, Menu } = require("electron");
 const fs = require("fs"), path = require("path");
 const RAIZ = path.join(__dirname, "jogo");
-const TIPOS = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", json: "application/json", png: "image/png", jpg: "image/jpeg", mp3: "audio/mpeg", ttf: "font/ttf" };
+const TIPOS = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", json: "application/json", png: "image/png", jpg: "image/jpeg", mp3: "audio/mpeg", woff2: "font/woff2" };
 protocol.registerSchemesAsPrivileged([{ scheme: "aster", privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
 app.commandLine.appendSwitch("autoplay-policy", "no-user-gesture-required");
 let janela = null;
