@@ -1,0 +1,23 @@
+Note: Principal.java uses or overrides a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+Note: Principal.java uses or overrides a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+Note: Principal.java uses or overrides a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+App Bundle information
+------------
+Feature modules:
+	Feature module: base
+		File: dex/classes.dex
+package: name='com.lfswebsystem.aster' versionCode='35' versionName='3.5' platformBuildVersionName='16' platformBuildVersionCode='36' compileSdkVersion='36' compileSdkVersionCodename='16'
+minSdkVersion:'24'
+targetSdkVersion:'36'
+uses-permission: name='android.permission.INTERNET'
+uses-permission: name='android.permission.VIBRATE'
+application-label:'ASTER'
+total 11184
+drwxr-xr-x 2 runner runner    4096 Dec 23 18:24 .
+drwxr-xr-x 4 runner runner    4096 Dec 23 18:24 ..
+-rw-r--r-- 1 runner runner 3831935 Dec 23 18:24 ASTER-link.apk
+-rw------- 1 runner runner 3758865 Dec 23 18:24 ASTER-loja.aab
+-rw-r--r-- 1 runner runner 3849854 Dec 23 18:24 teste.apk
