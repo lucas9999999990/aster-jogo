@@ -59,6 +59,16 @@ const NUVEM = {
   async esqueciSenha(email) {
     await this.pedir("/auth/v1/recover", { method: "POST", body: JSON.stringify({ email }) }, false);
   },
+  async excluirConta(senha) { // pede a senha de novo, apaga tudo no servidor e volta o aparelho para visitante
+    const r = await this.pedir("/auth/v1/token?grant_type=password", { method: "POST",
+      body: JSON.stringify({ email: this.sessao.user.email, password: senha }) }, false);
+    this.guardarSessao(r);
+    clearTimeout(this._timer);
+    await this.pedir("/rest/v1/rpc/aster_excluir_conta", { method: "POST", body: "{}" });
+    clearTimeout(this._timer);
+    try { localStorage.removeItem(CHAVE_PENDENTES); } catch (e) {}
+    this.sair(true);
+  },
   sair(silencioso = false) {
     if (this.logado() && !silencioso) {
       this.enviarSave().catch(() => {});
@@ -214,22 +224,26 @@ const FORM_CONTA = {
     const vis = (id, v) => { this.el(id).style.display = v ? "" : "none"; };
     vis("cAbas", modo === "entrar" || modo === "criar");
     vis("cCampoApelido", modo === "criar");
-    vis("cCampoEmail", modo !== "novaSenha");
+    vis("cCampoEmail", modo !== "novaSenha" && modo !== "excluir");
+    vis("cPrivacidade", modo === "entrar" || modo === "criar");
+    this.el("cEnviar").classList.toggle("perigo", modo === "excluir");
     vis("cCampoSenha", modo !== "esqueci");
     vis("cEsqueci", modo === "entrar");
     this.el("cAbaEntrar").classList.toggle("ativa", modo === "entrar");
     this.el("cAbaCriar").classList.toggle("ativa", modo === "criar");
-    this.el("cSenha").autocomplete = modo === "entrar" ? "current-password" : "new-password";
-    this.el("cRotuloSenha").textContent = modo === "novaSenha" ? "Nova senha (mínimo 6 caracteres)" : modo === "criar" ? "Crie uma senha (mínimo 6 caracteres)" : "Senha";
-    this.el("cTitulo").textContent = { entrar: "CONTA DE PILOTO", criar: "NOVO PILOTO", esqueci: "RECUPERAR SENHA", novaSenha: "NOVA SENHA" }[modo];
+    this.el("cSenha").autocomplete = modo === "entrar" || modo === "excluir" ? "current-password" : "new-password";
+    this.el("cRotuloSenha").textContent = modo === "novaSenha" ? "Nova senha (mínimo 6 caracteres)" : modo === "criar" ? "Crie uma senha (mínimo 6 caracteres)" : modo === "excluir" ? "Digite sua senha para confirmar" : "Senha";
+    this.el("cTitulo").textContent = { entrar: "CONTA DE PILOTO", criar: "NOVO PILOTO", esqueci: "RECUPERAR SENHA", novaSenha: "NOVA SENHA", excluir: "EXCLUIR CONTA" }[modo];
     this.el("cSub").textContent = { entrar: "Salve seu progresso na nuvem e entre no ranking.", criar: "Seu progresso atual vai junto para a conta nova.",
-      esqueci: "Enviaremos um link para criar uma senha nova.", novaSenha: "Digite a senha nova da sua conta." }[modo];
-    this.el("cEnviar").textContent = { entrar: "ENTRAR", criar: "CRIAR CONTA", esqueci: "ENVIAR LINK", novaSenha: "SALVAR SENHA" }[modo];
+      esqueci: "Enviaremos um link para criar uma senha nova.", novaSenha: "Digite a senha nova da sua conta.",
+      excluir: "Apaga para sempre sua conta, seu progresso e suas pontuações do ranking. Não dá para desfazer." }[modo];
+    this.el("cEnviar").textContent = { entrar: "ENTRAR", criar: "CRIAR CONTA", esqueci: "ENVIAR LINK", novaSenha: "SALVAR SENHA", excluir: "EXCLUIR PARA SEMPRE" }[modo];
+    if (modo === "excluir") this.el("cSenha").value = "";
   },
   async enviar() {
     const email = this.el("cEmail").value.trim(), senha = this.el("cSenha").value, apelido = this.el("cApelido").value.trim();
     const bt = this.el("cEnviar");
-    if (this.modo !== "novaSenha" && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return this.msg("Digite um e-mail válido.");
+    if (this.modo !== "novaSenha" && this.modo !== "excluir" && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return this.msg("Digite um e-mail válido.");
     if (this.modo !== "esqueci" && senha.length < 6) return this.msg("A senha precisa ter pelo menos 6 caracteres.");
     if (this.modo === "criar" && !/^[A-Za-z0-9_ .-]{3,16}$/.test(apelido)) return this.msg("Apelido: de 3 a 16 letras, números, espaço, ponto, _ ou -.");
     bt.disabled = true; this.msg("Aguarde...", "ok");
@@ -240,6 +254,12 @@ const FORM_CONTA = {
         if (r === "ok") this.sucesso(`Conta criada! Bem-vindo, ${NUVEM.apelido || apelido}!`);
         else { this.trocar("entrar"); this.el("cEmail").value = email; this.msg("Conta criada! Abra o e-mail que enviamos e toque no link para confirmar.", "ok"); }
       } else if (this.modo === "esqueci") { await NUVEM.esqueciSenha(email); this.msg("Se esse e-mail tiver conta, o link chega em instantes.", "ok"); }
+      else if (this.modo === "excluir") {
+        await NUVEM.excluirConta(senha);
+        this.el("cSenha").value = ""; this.el("cEmail").value = "";
+        NOTIF.adicionar("CONTA EXCLUÍDA", "Todos os seus dados foram apagados.", AMARELO, "ok");
+        this.fechar();
+      }
       else if (this.modo === "novaSenha") {
         await NUVEM.pedir("/auth/v1/user", { method: "PUT", body: JSON.stringify({ password: senha }) });
         this.sucesso("Senha trocada! Você já está conectado.");

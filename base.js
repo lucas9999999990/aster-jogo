@@ -2,7 +2,7 @@
 "use strict";
 
 const LARGURA = 1280, ALTURA = 720, PASSO_MS = 1000 / 60;
-const VERSAO = "3.4";
+const VERSAO = "3.5";
 // Rodando dentro do aplicativo instalado (APK do Android ou programa do Windows)
 const NATIVO = location.hostname === "appassets.androidplatform.net" || location.protocol === "aster:";
 const CELULAR = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
@@ -71,7 +71,7 @@ const PERKS = [
   ["sorte", "Sorte Estelar", "+40% de chance de itens dos inimigos.", 3, [255, 215, 0], "$"],
   ["drone", "Drone de Suporte", "Um drone extra que atira junto com você.", 2, [0, 255, 200], "*"],
 ];
-const PERK_POR_ID = Object.fromEntries(PERKS.map((p) => [p[0], p]));
+const PERK_POR_ID = PERKS.reduce((o, p) => { o[p[0]] = p; return o; }, {});
 const CONQUISTAS = [
   ["chefe_1", "Caçador de Gigantes", "Derrote 1 chefe", 150, "chefes", 1],
   ["chefe_10", "Flagelo da Armada", "Derrote 10 chefes", 400, "chefes", 10],
@@ -94,7 +94,7 @@ const CONQUISTAS = [
   ["aster_2000", "Cinturão Limpo", "Destrua 2.000 asteroides", 800, "asteroides", 2000],
   ["esp_10", "Arma Secreta", "Use o especial 10 vezes", 200, "especiais", 10],
   ["esp_100", "Mestre das Técnicas", "Use o especial 100 vezes", 800, "especiais", 100],
-  ["esq_100", "Reflexos de Jedi", "Use a esquiva 100 vezes", 250, "esquivas", 100],
+  ["esq_100", "Reflexos de Cometa", "Use a esquiva 100 vezes", 250, "esquivas", 100],
   ["part_10", "Veterano", "Jogue 10 partidas", 200, "partidas", 10],
   ["part_50", "Dedicado", "Jogue 50 partidas", 700, "partidas", 50],
   ["nave_3", "Colecionador", "Possua 3 naves", 300, "naves", 3],
@@ -203,7 +203,7 @@ function novoCanvas(w, h) {
 const FONTE = "'Bahnschrift','Segoe UI','Roboto','Helvetica Neue',Arial,sans-serif";
 let FONTE_TITULO_OK = false;
 function fonte(tam, titulo) {
-  return titulo && FONTE_TITULO_OK ? `${tam}px StarJout, ${FONTE}` : `bold ${Math.round(tam * 0.98)}px ${FONTE}`;
+  return titulo && FONTE_TITULO_OK ? `${tam}px AsterTitulo, ${FONTE}` : `bold ${Math.round(tam * 0.98)}px ${FONTE}`;
 }
 const ANCORAS = { topleft: ["left", "top"], center: ["center", "middle"], midleft: ["left", "middle"],
   midright: ["right", "middle"], topright: ["right", "top"], midtop: ["center", "top"], midbottom: ["center", "bottom"] };
@@ -556,8 +556,6 @@ class Toque {
     this.ativo = CELULAR; this.movId = null; this.movUlt = null; this.delta = [0, 0]; this.ultDir = [0, -1];
     this.pedidos = []; this.apertados = new Map();
   }
-  static BOTOES = { especial: [LARGURA - 92, ALTURA - 104, 64], esquiva: [LARGURA - 232, ALTURA - 70, 50],
-    bomba: [LARGURA - 92, ALTURA - 262, 46], pausa: [LARGURA - 42, 132, 28] };
   botaoEm(x, y) {
     for (const [n, [bx, by, r]] of Object.entries(Toque.BOTOES)) if ((x - bx) ** 2 + (y - by) ** 2 <= (r + 14) ** 2) return n;
     return null;
@@ -583,6 +581,9 @@ class Toque {
   }
   pegarDelta() { const d = this.delta; this.delta = [0, 0]; return d; }
 }
+// fora da classe para funcionar em aparelhos com WebView antigo (Android 7 a 9 sem atualização)
+Toque.BOTOES = { especial: [LARGURA - 92, ALTURA - 104, 64], esquiva: [LARGURA - 232, ALTURA - 70, 50],
+    bomba: [LARGURA - 92, ALTURA - 262, 46], pausa: [LARGURA - 42, 132, 28] };
 const TOQUE = new Toque();
 const dica = (teclado, toque) => (TOQUE.ativo ? toque : teclado);
 

@@ -1,0 +1,61 @@
+# Monta o ASTER para Android e testa em emuladores. Não assina nem publica nada:
+# os arquivos prontos ficam no ramo "android-pronto".
+name: Android
+on:
+  push:
+    branches: [loja]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  montar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Ferramentas do Android
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          SM=$(ls $ANDROID_HOME/cmdline-tools/*/bin/sdkmanager | tail -1); echo "SM=$SM" >> $GITHUB_ENV
+          yes | $SM --licenses > /dev/null || true
+          $SM "platforms;android-36" "build-tools;36.0.0" "platform-tools" "emulator" "system-images;android-36;google_apis;x86_64" "system-images;android-28;google_apis;x86_64" > /dev/null
+          which convert || (sudo apt-get update -q && sudo apt-get install -yq imagemagick)
+          curl -sSfL -o $RUNNER_TEMP/bundletool.jar https://github.com/google/bundletool/releases/download/1.18.1/bundletool-all-1.18.1.jar
+          echo "BUNDLETOOL=$RUNNER_TEMP/bundletool.jar" >> $GITHUB_ENV
+          echo "$ANDROID_HOME/platform-tools" >> $GITHUB_PATH
+      - name: Montar
+        run: bash android/montar.sh 2>&1 | tee montagem.txt
+      - name: Testar em emuladores
+        id: teste
+        continue-on-error: true
+        working-directory: android
+        run: |
+          set +e; set -o pipefail
+          export ANDROID_AVD_HOME=$HOME/.android/avd; mkdir -p $ANDROID_AVD_HOME; ls -l /dev/kvm
+          AVD=$(dirname $SM)/avdmanager; RES=0
+          for N in 36 28; do
+            echo no | $AVD create avd -f -n a$N -k "system-images;android-$N;google_apis;x86_64" -d pixel_6 || echo no | $AVD create avd -f -n a$N -k "system-images;android-$N;google_apis;x86_64"
+            $ANDROID_HOME/emulator/emulator -avd a$N -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 > saida/emulador$N.txt 2>&1 &
+            P=$!
+            timeout 300 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || true
+            sleep 15; adb shell settings put global window_animation_scale 0; adb shell settings put secure immersive_mode_confirmations confirmed
+            timeout 600 node testar.mjs android$N saida 2>&1 | tee -a saida/teste.txt || RES=1
+            adb logcat -d -b crash | tail -40 >> saida/teste.txt || true
+            adb emu kill || kill $P || true; sleep 8
+          done
+          exit $RES
+      - name: Guardar no ramo android-pronto
+        if: always()
+        run: |
+          mkdir -p $RUNNER_TEMP/r && cp -r android/saida/. $RUNNER_TEMP/r/ 2>/dev/null || true
+          cp montagem.txt $RUNNER_TEMP/r/ || true
+          cd $RUNNER_TEMP/r && rm -f teste.apk && git init -q -b android-pronto && git add -A
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Android: arquivos prontos (sem assinatura)"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" android-pronto
+      - if: steps.teste.outcome == 'failure'
+        run: exit 1
