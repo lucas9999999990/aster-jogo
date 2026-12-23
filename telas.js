@@ -497,7 +497,6 @@ function partidaAberta() { const t = PILHA.find((x) => x instanceof TelaJogo); r
 
 class TelaPausa {
   constructor(jogo, snap) { this.jogo = jogo; this.snap = snap; this.sel = 0; this.confirmar = false; AUDIO.tocar("menu"); }
-  static OPCOES = ["CONTINUAR", "SALVAR E SAIR", "VOLUME DA MÚSICA", "VOLUME DOS EFEITOS", "ENCERRAR PARTIDA"];
   posY(i) { return ALTURA / 2 - 78 + i * 52; }
   salvarSair() { guardarPartida(this.jogo.p); AUDIO.tocar("ok"); irPara(new TelaMenu()); }
   encerrar() { if (this.confirmar) irPara(new TelaResultado(this.jogo.p)); else { this.confirmar = true; AUDIO.tocar("erro"); } }
@@ -537,6 +536,8 @@ class TelaPausa {
     texto(c, dica("ESC continua  ·  R salva e volta ao menu", "Volume: toque à esquerda ou à direita"), 13, COR_SUAVE, LARGURA / 2, ALTURA / 2 + 178, "center");
   }
 }
+
+TelaPausa.OPCOES = ["CONTINUAR", "SALVAR E SAIR", "VOLUME DA MÚSICA", "VOLUME DOS EFEITOS", "ENCERRAR PARTIDA"];
 
 function desenharIconePerk(c, pid, x, y, r = 30) {
   const [, , , , cor, letra] = PERK_POR_ID[pid];

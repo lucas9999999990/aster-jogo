@@ -71,7 +71,7 @@ const PERKS = [
   ["sorte", "Sorte Estelar", "+40% de chance de itens dos inimigos.", 3, [255, 215, 0], "$"],
   ["drone", "Drone de Suporte", "Um drone extra que atira junto com você.", 2, [0, 255, 200], "*"],
 ];
-const PERK_POR_ID = Object.fromEntries(PERKS.map((p) => [p[0], p]));
+const PERK_POR_ID = PERKS.reduce((o, p) => { o[p[0]] = p; return o; }, {});
 const CONQUISTAS = [
   ["chefe_1", "Caçador de Gigantes", "Derrote 1 chefe", 150, "chefes", 1],
   ["chefe_10", "Flagelo da Armada", "Derrote 10 chefes", 400, "chefes", 10],
@@ -556,8 +556,6 @@ class Toque {
     this.ativo = CELULAR; this.movId = null; this.movUlt = null; this.delta = [0, 0]; this.ultDir = [0, -1];
     this.pedidos = []; this.apertados = new Map();
   }
-  static BOTOES = { especial: [LARGURA - 92, ALTURA - 104, 64], esquiva: [LARGURA - 232, ALTURA - 70, 50],
-    bomba: [LARGURA - 92, ALTURA - 262, 46], pausa: [LARGURA - 42, 132, 28] };
   botaoEm(x, y) {
     for (const [n, [bx, by, r]] of Object.entries(Toque.BOTOES)) if ((x - bx) ** 2 + (y - by) ** 2 <= (r + 14) ** 2) return n;
     return null;
@@ -583,6 +581,9 @@ class Toque {
   }
   pegarDelta() { const d = this.delta; this.delta = [0, 0]; return d; }
 }
+// fora da classe para funcionar em aparelhos com WebView antigo (Android 7 a 9 sem atualização)
+Toque.BOTOES = { especial: [LARGURA - 92, ALTURA - 104, 64], esquiva: [LARGURA - 232, ALTURA - 70, 50],
+    bomba: [LARGURA - 92, ALTURA - 262, 46], pausa: [LARGURA - 42, 132, 28] };
 const TOQUE = new Toque();
 const dica = (teclado, toque) => (TOQUE.ativo ? toque : teclado);
 
