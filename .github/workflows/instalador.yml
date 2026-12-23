@@ -1,0 +1,56 @@
+# Monta o instalador do Windows, testa num Windows de verdade e publica na versão escolhida.
+# Só roda quando alguém com acesso ao repositório manda (aba Actions > Run workflow).
+name: Instalador do Windows
+on:
+  workflow_dispatch:
+    inputs:
+      versao:
+        description: Versão que recebe o instalador
+        required: true
+        default: v3.3
+permissions:
+  contents: write
+jobs:
+  montar:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: windows
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Juntar os arquivos do jogo
+        run: |
+          New-Item -ItemType Directory jogo | Out-Null
+          Copy-Item ../*.html, ../*.js, ../*.json, ../*.png, ../*.jpg, ../*.mp3, ../*.ttf jogo
+          Remove-Item jogo/sw.js
+          Copy-Item ../icone512.png icone.png
+      - name: Montar o programa
+        run: |
+          npm ci
+          if ($LASTEXITCODE) { exit 1 }
+          npx electron-builder --win dir --x64 --publish never
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Montar o instalador
+        run: |
+          choco install nsis -y --no-progress
+          & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" /V2 instalador.nsi
+          if ($LASTEXITCODE) { exit 1 }
+          Get-ChildItem ASTER-Instalador-*.exe | Get-FileHash
+      - name: Instalar e testar o jogo
+        run: |
+          Start-Process (Get-ChildItem ASTER-Instalador-*.exe).FullName -ArgumentList '/S' -Wait
+          npm install --no-save puppeteer-core@26.3.0
+          node testar.js "$env:LOCALAPPDATA\Programs\ASTER\ASTER.exe"
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Publicar nos downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSAO: ${{ inputs.versao }}
+        run: |
+          gh release upload "$env:VERSAO" (Get-ChildItem ASTER-Instalador-*.exe).FullName --clobber
+          if ($LASTEXITCODE) { exit 1 }
