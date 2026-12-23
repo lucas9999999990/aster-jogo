@@ -30,11 +30,21 @@ async function tocar(x, y) { // coordenadas do jogo (1280x720) viram pontos da t
   const [a, b] = await js(`(()=>{const r=tela.getBoundingClientRect(),d=devicePixelRatio;return[(r.left+${x}/1280*r.width)*d,(r.top+${y}/720*r.height)*d]})()`);
   sh(`input tap ${Math.round(a)} ${Math.round(b)}`); await espera(1500);
 }
+async function fecharAviso() { // "Você está em tela cheia": o Android mostra uma vez só
+  for (let i = 0; i < 3; i++) {
+    try {
+      sh("uiautomator dump /sdcard/t.xml");
+      const m = sh("cat /sdcard/t.xml").match(/text="(?:Got it|GOT IT|Entendi|OK)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
+      if (m) { sh(`input tap ${(+m[1] + +m[3]) / 2 | 0} ${(+m[2] + +m[4]) / 2 | 0}`); await espera(1500); console.log("       (aviso de tela cheia fechado)"); return; }
+    } catch (e) {}
+    await espera(1000);
+  }
+}
 const telaAtual = () => js("topo().constructor.name");
 const abrir = async () => { sh(`am start -W -n ${PAC}/.Principal`); await ligar(); };
 try {
   adb("install", "-r", "saida/teste.apk");
-  await abrir(); await espera(1500);
+  await abrir(); await espera(1500); await fecharAviso();
   console.log("Android", sh("getprop ro.build.version.release"), "| WebView", await js("navigator.userAgent.match(/Chrome.[0-9]+/)[0]"), "| tela", await js("innerWidth+'x'+innerHeight+' @'+devicePixelRatio"));
   exigir("tela deitada", await js("innerWidth>innerHeight"));
   exigir("reconhece a versão da loja, sem aviso de download", await js("NATIVO && DA_LOJA && !ATUALIZACAO.nova"));
