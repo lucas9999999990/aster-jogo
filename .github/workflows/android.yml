@@ -35,13 +35,14 @@ jobs:
         continue-on-error: true
         working-directory: android
         run: |
-          set -o pipefail
+          set +e; set -o pipefail
+          export ANDROID_AVD_HOME=$HOME/.android/avd; mkdir -p $ANDROID_AVD_HOME; ls -l /dev/kvm
           AVD=$(dirname $SM)/avdmanager; RES=0
           for N in 36 28; do
-            echo no | $AVD create avd -f -n a$N -k "system-images;android-$N;google_apis;x86_64" -d pixel_6 > /dev/null
-            $ANDROID_HOME/emulator/emulator -avd a$N -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 > emu$N.txt 2>&1 &
+            echo no | $AVD create avd -f -n a$N -k "system-images;android-$N;google_apis;x86_64" -d pixel_6 || echo no | $AVD create avd -f -n a$N -k "system-images;android-$N;google_apis;x86_64"
+            $ANDROID_HOME/emulator/emulator -avd a$N -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 > saida/emulador$N.txt 2>&1 &
             P=$!
-            timeout 420 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || true
+            timeout 300 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || true
             sleep 15; adb shell settings put global window_animation_scale 0; adb shell settings put secure immersive_mode_confirmations confirmed
             timeout 600 node testar.mjs android$N saida 2>&1 | tee -a saida/teste.txt || RES=1
             adb logcat -d -b crash | tail -40 >> saida/teste.txt || true
