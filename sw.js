@@ -1,5 +1,5 @@
 // Service worker do ASTER: guarda o jogo inteiro no aparelho para funcionar sem internet.
-const VERSAO = "aster-v2";
+const VERSAO = "aster-v3";
 const ARQUIVOS = [
   "./",
   "index.html",

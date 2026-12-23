@@ -6,7 +6,7 @@ const PADROES_ARMA = { 1: [[0, 0]], 2: [[-9, 0], [9, 0]], 3: [[-12, -4], [0, 0],
   5: [[-18, -10], [-9, -4], [0, 0], [9, 4], [18, 10]], 6: [[-21, -14], [-13, -7], [-5, 0], [5, 0], [13, 7], [21, 14]] };
 
 class Partida {
-  constructor(fundo, idxNave, modo) {
+  constructor(fundo, idxNave, modo, retomando = false) {
     this.fundo = fundo; this.modo = modo; this.jog = new Jogador(idxNave); this.fx = new Efeitos();
     this.setor = 1; this.nivelChefe = 1;
     this.inimigos = []; this.asteroides = []; this.tiros = []; this.tirosIni = []; this.itens = [];
@@ -20,6 +20,8 @@ class Partida {
     this.fim = false; this.alertaEnergia = 0; this.somLaser = 0; this.recordeAntigo = SAVE.recorde; this.conquistasPartida = [];
     this.hudAlpha = 1; this.raspoes = 0; this.frenesi = 0; this.proxFrenesi = 50; this.congelar = 0;
     this.eventoFeito = false; this.chuva = 0; this.pedirPosChefe = false; this.dir = [0, -1];
+    this.perkFeito = false;
+    if (retomando) return;
     this.fundo.definirSetor(1); this.fundo.warp = 0;
     somarStat("partidas");
     if (modo === 1) this.iniciarAlerta(); else this.banner = new Banner(`SETOR ${this.setor}`, nomeSetor(this.setor), CIANO, 150);
@@ -122,7 +124,7 @@ class Partida {
     }
   }
   proximoSetor() { // chamado depois das telas de aprimoramento e loja
-    this.pedirPosChefe = false; this.setor++; this.nivelChefe++; this.eventoFeito = false; this.chuva = 0;
+    this.pedirPosChefe = false; this.perkFeito = false; this.setor++; this.nivelChefe++; this.eventoFeito = false; this.chuva = 0;
     maxStat("setor_max", this.setor); this.progresso = 0; this.meta = this.calcMeta();
     this.fundo.definirSetor(this.setor); this.fundo.warp = 150;
     this.jog.energia = Math.min(100, this.jog.energia + 40); this.jog.inv = Math.max(this.jog.inv, 120);
@@ -602,6 +604,49 @@ class Partida {
       }
     }
   }
+  // ---------- salvar e continuar ----------
+  salvar() {
+    const o = { v: 1, em: Date.now(), modo: this.modo, idx: this.jog.idx, p: soValores(this, CAMPOS_FORA), jog: soValores(this.jog, ["rastros", "w", "h"]) };
+    o.inimigos = this.inimigos.filter((e) => e.vivo).map((e) => soValores(e));
+    o.asteroides = this.asteroides.filter((e) => e.vivo).map((e) => soValores(e));
+    o.itens = this.itens.filter((e) => e.vivo).map((e) => soValores(e));
+    o.chefe = this.chefe ? soValores(this.chefe) : null;
+    return o;
+  }
+  static restaurar(fundo, o) {
+    const p = new Partida(fundo, o.idx, o.modo, true), refaz = (Classe, d) => Object.assign(Object.create(Classe.prototype), d);
+    Object.assign(p, o.p); Object.assign(p.jog, o.jog);
+    p.inimigos = o.inimigos.map((d) => {
+      const e = refaz(Inimigo, d);
+      [e.spr, e.sprB] = e.tipo === "cargueiro" && e.vx < 0 ? REC.cargueiroEsq : REC.inimigos[e.tipo];
+      return e;
+    });
+    p.asteroides = o.asteroides.map((d) => refaz(Asteroide, d));
+    p.itens = o.itens.map((d) => refaz(Item, d));
+    if (o.chefe) { p.chefe = refaz(Chefe, o.chefe); [p.chefe.spr, p.chefe.sprB] = REC.chefes[p.chefe.var]; }
+    p.jog.inv = Math.max(p.jog.inv, 150); p.dica = 0; p.pedirPosChefe = false; // volta protegido por uns instantes
+    fundo.definirSetor(p.setor); fundo.warp = 0;
+    return p;
+  }
+  // ---------- movimento suave em telas de 90/120/144 Hz ----------
+  marcar() {
+    const m = (e) => { e._x = e.x; e._y = e.y; };
+    m(this.jog); if (this.chefe) m(this.chefe);
+    for (const l of [this.inimigos, this.asteroides, this.tiros, this.tirosIni, this.itens]) for (let i = 0; i < l.length; i++) m(l[i]);
+  }
+  desenharSuave(c, alfa) {
+    if (alfa >= 0.999) { this.desenhar(c); return; }
+    const guard = [], ajusta = (e) => {
+      if (e._x === undefined) return;
+      const dx = e.x - e._x, dy = e.y - e._y;
+      if (dx * dx + dy * dy > 6400) return; // salto (teleporte): não interpola
+      guard.push(e, e.x, e.y); e.x = e._x + dx * alfa; e.y = e._y + dy * alfa;
+    };
+    ajusta(this.jog); if (this.chefe) ajusta(this.chefe);
+    for (const l of [this.inimigos, this.asteroides, this.tiros, this.tirosIni, this.itens]) for (let i = 0; i < l.length; i++) ajusta(l[i]);
+    this.desenhar(c);
+    for (let i = 0; i < guard.length; i += 3) { guard[i].x = guard[i + 1]; guard[i].y = guard[i + 2]; }
+  }
   // ---------- desenho ----------
   desenhar(c) {
     const j = this.jog;
@@ -759,4 +804,33 @@ class Partida {
       texto(c, ASSINATURAS[ch.var], 10, escurecer(ch.cor, 0.9), LARGURA / 2, 56, "center");
     }
   }
+}
+
+// ---------------------------------------------------------------- partida salva ("continuar de onde parou")
+const CAMPOS_FORA = ["fundo", "jog", "fx", "inimigos", "asteroides", "tiros", "tirosIni", "itens", "chefe", "fila", "buraco", "nova", "banner", "congelar", "pedirPosChefe", "fim"];
+const simples = (v) => v === null || ["number", "string", "boolean"].includes(typeof v);
+const arred = (v) => (typeof v === "number" ? Math.round(v * 1e4) / 1e4 : v);
+function soValores(obj, fora = []) { // copia só números, textos e listas deles (sem imagens nem funções)
+  const o = {};
+  for (const k of Object.keys(obj)) {
+    if (k[0] === "_" || fora.includes(k)) continue;
+    const v = obj[k];
+    if (simples(v)) o[k] = arred(v);
+    else if (Array.isArray(v) && v.every((i) => simples(i) || (Array.isArray(i) && i.every(simples)))) o[k] = v.map((i) => (Array.isArray(i) ? i.map(arred) : arred(i)));
+    else if (k === "perks") o[k] = { ...v };
+  }
+  return o;
+}
+function partidaSalva(modo) {
+  const s = SAVE.partidas && SAVE.partidas[modo];
+  return s && s.v === 1 && !s.fim && s.p && s.jog && NAVES[s.idx] ? s : null;
+}
+function guardarPartida(p, nuvem = true) {
+  if (!p || p.fim || p.jog.morto || p.estado === "morte") return;
+  SAVE.partidas[p.modo] = p.salvar();
+  if (nuvem) gravarSave(); else gravarLocal();
+}
+function apagarPartida(modo) {
+  const s = SAVE.partidas[modo];
+  if (s && !s.fim) SAVE.partidas[modo] = { fim: true, em: Date.now() }; // a marca avisa os outros aparelhos que ela acabou
 }

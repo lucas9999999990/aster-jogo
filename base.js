@@ -2,7 +2,9 @@
 "use strict";
 
 const LARGURA = 1280, ALTURA = 720, PASSO_MS = 1000 / 60;
-const VERSAO = "3.2";
+const VERSAO = "3.3";
+// Rodando dentro do aplicativo instalado (APK do Android ou programa do Windows)
+const NATIVO = location.hostname === "appassets.androidplatform.net" || location.protocol === "aster:";
 const CELULAR = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
   (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
 
@@ -128,7 +130,7 @@ function itemAleatorio() {
 // ---------------------------------------------------------------- save
 const CHAVE_SAVE = "aster_save_v3";
 const SAVE_PADRAO = { versao: 2, recorde: 0, chefes_derrotados: 0, creditos: 0, naves: [0, 1], nave_sel: 0, rastro: 0,
-  upgrades: {}, conquistas: [], stats: {}, modo: 0,
+  upgrades: {}, conquistas: [], stats: {}, modo: 0, partidas: {},
   config: { vol_musica: 0.45, vol_sfx: 0.6, tremor: true, fps: false, auto_tiro: false, numeros: true,
     qualidade: CELULAR ? 1 : 2, bloom: !CELULAR, sensibilidade: 1.3 } };
 function carregarSave() {
@@ -146,6 +148,7 @@ function carregarSave() {
   if (typeof s.upgrades !== "object" || Array.isArray(s.upgrades)) s.upgrades = {};
   if (typeof s.stats !== "object" || Array.isArray(s.stats)) s.stats = {};
   if (!Array.isArray(s.conquistas)) s.conquistas = [];
+  if (!s.partidas || typeof s.partidas !== "object" || Array.isArray(s.partidas)) s.partidas = {};
   return s;
 }
 const SAVE = carregarSave();
@@ -184,9 +187,9 @@ function verificarConquistas() {
 // ---------------------------------------------------------------- canvas e desenho
 const tela = document.getElementById("tela");
 const ctx = tela.getContext("2d", { alpha: false });
-let ESCALA_RENDER = 1;
+let ESCALA_RENDER = 1, ESCALA_AUTO = 1; // ESCALA_AUTO baixa sozinha em aparelhos que não dão conta
 function ajustarResolucao() {
-  ESCALA_RENDER = [0.7, 0.85, 1][qualidade()] * (CELULAR ? 1 : 1);
+  ESCALA_RENDER = [0.7, 0.85, 1][qualidade()] * ESCALA_AUTO;
   tela.width = Math.round(LARGURA * ESCALA_RENDER);
   tela.height = Math.round(ALTURA * ESCALA_RENDER);
   ctx.setTransform(ESCALA_RENDER, 0, 0, ESCALA_RENDER, 0, 0);
@@ -241,30 +244,32 @@ function tituloBrilhante(c, txt, tam, cor, x, y, titulo = true) {
   }
   c.drawImage(s, x - s.width / 2, y - s.height / 2);
 }
+// Um brilho por matiz (não por tom): o tom escuro vira transparência. Evita criar imagens durante a partida.
 const _glow = new Map();
+let GLOW_ALFA = 1;
 function glowSprite(r, cor) {
-  r = Math.max(2, Math.round(r / 2) * 2);
-  const k = r * 1e9 + cor[0] * 1e6 + cor[1] * 1e3 + cor[2];
-  let s = _glow.get(k);
+  const m = Math.max(cor[0], cor[1], cor[2]), k = 255 / (m || 1), q = 17;
+  GLOW_ALFA = m / 255;
+  const a = Math.round(cor[0] * k / q), b = Math.round(cor[1] * k / q), d = Math.round(cor[2] * k / q), R = r <= 16 ? 16 : 64;
+  const ch = R * 65536 + a * 256 + b * 16 + d;
+  let s = _glow.get(ch);
   if (!s) {
-    if (_glow.size > 1200) _glow.clear();
-    s = novoCanvas(r * 2, r * 2);
-    const g = s.getContext("2d");
-    const gr = g.createRadialGradient(r, r, 0, r, r, r);
-    gr.addColorStop(0, css(cor, 1)); gr.addColorStop(0.25, css(cor, 0.55));
-    gr.addColorStop(0.55, css(cor, 0.18)); gr.addColorStop(1, css(cor, 0));
-    g.fillStyle = gr; g.fillRect(0, 0, r * 2, r * 2);
-    _glow.set(k, s);
+    const cc = [a * q, b * q, d * q];
+    s = novoCanvas(R * 2, R * 2);
+    const g = s.getContext("2d"), gr = g.createRadialGradient(R, R, 0, R, R, R);
+    gr.addColorStop(0, css(cc, 1)); gr.addColorStop(0.25, css(cc, 0.55));
+    gr.addColorStop(0.55, css(cc, 0.18)); gr.addColorStop(1, css(cc, 0));
+    g.fillStyle = gr; g.fillRect(0, 0, R * 2, R * 2);
+    _glow.set(ch, s);
   }
   return s;
 }
 function desenharGlow(c, x, y, r, cor) {
   if (r < 2 || (cor[0] | cor[1] | cor[2]) === 0) return;
-  const s = glowSprite(r, cor);
-  const op = c.globalCompositeOperation;
-  c.globalCompositeOperation = "lighter";
-  c.drawImage(s, x - s.width / 2, y - s.height / 2);
-  c.globalCompositeOperation = op;
+  const s = glowSprite(r, cor), op = c.globalCompositeOperation, al = c.globalAlpha;
+  c.globalCompositeOperation = "lighter"; c.globalAlpha = al * GLOW_ALFA;
+  c.drawImage(s, x - r, y - r, r * 2, r * 2);
+  c.globalAlpha = al; c.globalCompositeOperation = op;
 }
 function aditivo(c, f) { const op = c.globalCompositeOperation; c.globalCompositeOperation = "lighter"; f(); c.globalCompositeOperation = op; }
 function retArred(c, x, y, w, h, r) {
@@ -502,7 +507,10 @@ const IMG = {};
 function carregarImagem(nome) {
   return new Promise((ok) => {
     const i = new Image();
-    i.onload = () => { IMG[nome] = i; ok(); };
+    i.onload = async () => { // já deixa a imagem decodificada, para não engasgar na primeira vez que aparece
+      try { IMG[nome] = await createImageBitmap(i); } catch (e) { IMG[nome] = i; }
+      ok();
+    };
     i.onerror = () => { console.warn("imagem", nome); ok(); };
     i.src = nome;
   });

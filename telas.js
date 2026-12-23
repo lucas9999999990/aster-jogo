@@ -16,7 +16,7 @@ const INSTALAR = { prompt: null };
 addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); INSTALAR.prompt = e; });
 const EH_APP = matchMedia("(display-mode: standalone)").matches || matchMedia("(display-mode: fullscreen)").matches || navigator.standalone === true;
 const EH_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
-function podeInstalar() { return !EH_APP && (INSTALAR.prompt || EH_IOS || CELULAR); }
+function podeInstalar() { return !NATIVO && !EH_APP && (INSTALAR.prompt || EH_IOS || CELULAR); }
 
 class TelaInstalar {
   constructor(snap) { this.snap = snap; }
@@ -53,13 +53,16 @@ class TelaCarregamento {
 // ---------------------------------------------------------------- menu principal
 class TelaMenu {
   constructor() {
-    this.sel = 0; this.modo = (SAVE.modo | 0) % 2; this.t = 0; AUDIO.tocarMusica("menu");
+    this.sel = 0; this.modo = (SAVE.modo | 0) % 2; this.t = 0; this.confNova = 0; AUDIO.tocarMusica("menu");
   }
-  itens() { const l = ["JOGAR", "HANGAR", "MELHORIAS", "CONQUISTAS", "RANKING", NUVEM.logado() ? "CONTA" : "ENTRAR / CRIAR CONTA", "OPÇÕES"]; if (podeInstalar()) l.push("INSTALAR APP"); return l; }
-  posItem(i, n) { const esp = n > 7 ? 46 : 50; return 236 + i * esp; }
+  salva() { return partidaSalva(this.modo) || partidaSalva(1 - this.modo); }
+  itens() { const l = [...(this.salva() ? ["CONTINUAR"] : []), "JOGAR", "HANGAR", "MELHORIAS", "CONQUISTAS", "RANKING", NUVEM.logado() ? "CONTA" : "ENTRAR / CRIAR CONTA", "OPÇÕES"]; if (podeInstalar()) l.push("INSTALAR APP"); return l; }
+  posItem(i, n) { const esp = n > 8 ? 42 : n > 7 ? 46 : 50; return 236 + i * esp; }
   escolher(it) {
+    if (it === "JOGAR" && partidaSalva(this.modo) && this.confNova <= 0) { this.confNova = 200; AUDIO.tocar("erro"); return; }
     AUDIO.tocar("ok");
-    if (it === "JOGAR") { SAVE.modo = this.modo; gravarSave(); irPara(new TelaJogo(this.modo)); }
+    if (it === "CONTINUAR") { const s = this.salva(); SAVE.modo = s.modo; irPara(new TelaJogo(s.modo, s)); empilhar(new TelaRetomar(topo())); }
+    else if (it === "JOGAR") { apagarPartida(this.modo); SAVE.modo = this.modo; gravarSave(); irPara(new TelaJogo(this.modo)); }
     else if (it === "HANGAR") empilhar(new TelaHangar());
     else if (it === "MELHORIAS") empilhar(new TelaMelhorias());
     else if (it === "CONQUISTAS") empilhar(new TelaConquistas());
@@ -78,21 +81,21 @@ class TelaMenu {
       if (p) {
         itens.forEach((it, i) => {
           const y = this.posItem(i, itens.length);
-          if (dentro(p, 110, y - 22, 440, 44)) { this.sel = i; if (it === "JOGAR" && p[0] > 300) { this.modo = 1 - this.modo; AUDIO.tocar("menu"); } else this.escolher(it); }
+          if (dentro(p, 110, y - 21, 440, 41.9)) { this.sel = i; if (it === "JOGAR" && p[0] > 300 && this.confNova <= 0) { this.modo = 1 - this.modo; AUDIO.tocar("menu"); } else this.escolher(it); }
         });
         if (dentro(p, 780, 160, 300, 380)) this.escolher("HANGAR");
       }
       if (ev.tipo === "tecla") {
         if (tem(K_CIMA, ev.code)) { this.sel = (this.sel - 1 + itens.length) % itens.length; AUDIO.tocar("menu"); }
         else if (tem(K_BAIXO, ev.code)) { this.sel = (this.sel + 1) % itens.length; AUDIO.tocar("menu"); }
-        else if ((tem(K_ESQ, ev.code) || tem(K_DIR, ev.code)) && this.sel === 0) { this.modo = 1 - this.modo; AUDIO.tocar("menu"); }
+        else if ((tem(K_ESQ, ev.code) || tem(K_DIR, ev.code)) && itens[this.sel] === "JOGAR") { this.modo = 1 - this.modo; this.confNova = 0; AUDIO.tocar("menu"); }
         else if (tem(K_OK, ev.code)) this.escolher(itens[this.sel]);
       }
     }
   }
-  atualizar() { this.t++; FUNDO.atualizar(); }
+  atualizar() { this.t++; if (this.confNova > 0) this.confNova--; FUNDO.atualizar(); }
   desenhar(c) {
-    const itens = this.itens();
+    const itens = this.itens(), salva = this.salva();
     if (this.sel >= itens.length) this.sel = 0;
     FUNDO.desenhar(c);
     tituloBrilhante(c, "ASTER", 120, AMARELO, 330, 120, true);
@@ -101,16 +104,22 @@ class TelaMenu {
     else if (NUVEM.configurada()) texto(c, "VISITANTE · progresso salvo só neste aparelho", 14, AMARELO, LARGURA - 26, 22, "topright");
     itens.forEach((it, i) => {
       const y = this.posItem(i, itens.length), at = i === this.sel;
-      const txt = it === "JOGAR" ? `JOGAR   <  ${["CAMPANHA", "BOSS RUSH"][this.modo]}  >` : it;
+      const txt = it === "JOGAR" ? `JOGAR   <  ${["CAMPANHA", "BOSS RUSH"][this.modo]}  >` : it === "CONTINUAR" ? `CONTINUAR   SETOR ${salva.p.setor}  ·  ${formatar(salva.p.pontos)}` : it;
+      const conf = it === "JOGAR" && this.confNova > 0;
       if (at) {
         const pul = 0.5 + 0.5 * Math.sin(this.t * 0.12);
         retArred(c, 120, y - 20, 420, 40, 10); c.fillStyle = "rgb(0,50,55)"; c.fill();
         c.strokeStyle = css(misturar(COR_DESTAQUE, BRANCO, pul * 0.3)); c.lineWidth = 2; c.stroke();
         c.fillStyle = css(COR_DESTAQUE); c.beginPath(); c.moveTo(134, y - 7); c.lineTo(146, y); c.lineTo(134, y + 7); c.fill();
       }
-      texto(c, txt, at ? 23 : 20, (it === "INSTALAR APP" || it === "ENTRAR / CRIAR CONTA") && !at ? AMARELO : at ? COR_DESTAQUE : BRANCO, 162, y, "midleft");
+      if (conf) texto(c, dica("ENTER DE NOVO: APAGA A PARTIDA SALVA", "TOQUE DE NOVO: APAGA A SALVA"), 17, VERMELHO, 162, y, "midleft");
+      else texto(c, txt, at ? 23 : 20, (it === "CONTINUAR" || it === "INSTALAR APP" || it === "ENTRAR / CRIAR CONTA") && !at ? AMARELO : at ? COR_DESTAQUE : BRANCO, 162, y, "midleft");
     });
-    if (this.sel === 0) {
+    if (itens[this.sel] === "CONTINUAR") {
+      const q = new Date(salva.em), z = (n) => String(n).padStart(2, "0");
+      texto(c, `${["Campanha", "Boss Rush"][salva.modo]}  ·  ${NAVES[salva.idx].nome}  ·  salva em ${z(q.getDate())}/${z(q.getMonth() + 1)} às ${z(q.getHours())}:${z(q.getMinutes())}`,
+        14, COR_SUAVE, 130, this.posItem(itens.length, itens.length) - 12);
+    } else if (itens[this.sel] === "JOGAR") {
       let d = this.modo === 0 ? "Atravesse setores, enfrente ondas e derrote o chefe de cada setor." : "Somente chefes, um atrás do outro. Quanto você aguenta?";
       if (TOQUE.ativo) d += "  (toque no modo para trocar)";
       texto(c, d, 14, COR_SUAVE, 130, this.posItem(itens.length, itens.length) - 12);
@@ -390,11 +399,11 @@ class TelaOpcoes {
 
 // ---------------------------------------------------------------- jogo
 class TelaJogo {
-  constructor(modo) {
-    this.modo = modo; this.p = new Partida(FUNDO, SAVE.nave_sel, modo);
-    TOQUE.soltarTudo(); AUDIO.tocarMusica(modo === 1 ? "chefe" : "jogo"); AUDIO.tocar("inicio", 0.7);
+  constructor(modo, salva = null) {
+    this.modo = modo; this.tSalvar = 0; this.p = salva ? Partida.restaurar(FUNDO, salva) : new Partida(FUNDO, SAVE.nave_sel, modo);
+    TOQUE.soltarTudo(); AUDIO.tocarMusica(modo === 1 || this.p.estado === "chefe" ? "chefe" : "jogo"); AUDIO.tocar("inicio", 0.7);
   }
-  pausar() { TOQUE.soltarTudo(); empilhar(new TelaPausa(this, instantaneo())); }
+  pausar() { TOQUE.soltarTudo(); guardarPartida(this.p); empilhar(new TelaPausa(this, instantaneo())); }
   eventos(evs) {
     const p = this.p;
     for (const ev of evs) {
@@ -420,56 +429,79 @@ class TelaJogo {
       p.pedirPosChefe = false;
       const snap = instantaneo();
       TOQUE.soltarTudo();
-      empilhar(new TelaPerks(p, snap, () => { desempilhar(); empilhar(new TelaLoja(p, snap, () => { desempilhar(); TOQUE.soltarTudo(); p.proximoSetor(); })); }));
+      const loja = () => empilhar(new TelaLoja(p, snap, () => { desempilhar(); TOQUE.soltarTudo(); p.proximoSetor(); guardarPartida(p); }));
+      if (p.perkFeito) loja();
+      else empilhar(new TelaPerks(p, snap, () => { desempilhar(); p.perkFeito = true; loja(); guardarPartida(p); }));
+      guardarPartida(p);
       return;
     }
+    p.marcar();
     if (p.congelar > 0) { p.congelar--; return; }
     p.atualizar();
+    if (p.jog.morto && !this.apagada) { this.apagada = true; apagarPartida(p.modo); gravarSave(); }
+    if (++this.tSalvar >= 1200) { this.tSalvar = 0; guardarPartida(p, false); } // a cada 20 s, só no aparelho
     if (p.fim) irPara(new TelaResultado(p));
   }
-  desenhar(c) { this.p.desenhar(c); }
+  desenhar(c, alfa = 1) { this.p.desenharSuave(c, alfa); }
 }
+
+// contagem 3, 2, 1 ao continuar uma partida salva
+class TelaRetomar {
+  constructor(jogo) { this.jogo = jogo; this.t = 180; }
+  eventos(evs) { for (const ev of evs) if (ev.toque) TOQUE.evento(ev); TOQUE.pedidos = []; }
+  atualizar() {
+    if (this.t % 60 === 0) AUDIO.tocar("menu");
+    if (--this.t <= 0) { TOQUE.delta = [0, 0]; desempilhar(); }
+  }
+  desenhar(c) {
+    this.jogo.p.desenhar(c);
+    c.fillStyle = "rgba(0,0,0,0.45)"; c.fillRect(0, 0, LARGURA, ALTURA);
+    texto(c, "CONTINUANDO A MISSÃO", 24, COR_DESTAQUE, LARGURA / 2, ALTURA / 2 - 90, "center");
+    texto(c, String(Math.max(1, Math.ceil(this.t / 60))), 110, AMARELO, LARGURA / 2, ALTURA / 2, "center");
+  }
+}
+function partidaAberta() { const t = PILHA.find((x) => x instanceof TelaJogo); return t ? t.p : null; }
 
 class TelaPausa {
   constructor(jogo, snap) { this.jogo = jogo; this.snap = snap; this.sel = 0; this.confirmar = false; AUDIO.tocar("menu"); }
-  sair() { if (this.confirmar || !TOQUE.ativo) { gravarSave(); irPara(new TelaResultado(this.jogo.p)); } else { this.confirmar = true; AUDIO.tocar("erro"); } }
+  static OPCOES = ["CONTINUAR", "SALVAR E SAIR", "VOLUME DA MÚSICA", "VOLUME DOS EFEITOS", "ENCERRAR PARTIDA"];
+  posY(i) { return ALTURA / 2 - 78 + i * 52; }
+  salvarSair() { guardarPartida(this.jogo.p); AUDIO.tocar("ok"); irPara(new TelaMenu()); }
+  encerrar() { if (this.confirmar) irPara(new TelaResultado(this.jogo.p)); else { this.confirmar = true; AUDIO.tocar("erro"); } }
+  volume(i, d) { ajustarVolume(i === 2 ? "vol_musica" : "vol_sfx", d); }
+  usar(i) { if (i === 0) desempilhar(); else if (i === 1) this.salvarSair(); else if (i === 4) this.encerrar(); }
   eventos(evs) {
     for (const ev of evs) {
       const p = cliqueMenu(ev);
-      if (p) for (let i = 0; i < 4; i++) {
-        const y = ALTURA / 2 - 50 + i * 52;
-        if (dentro(p, LARGURA / 2 - 230, y - 22, 460, 44)) {
-          this.sel = i;
-          if (i === 0) { desempilhar(); return; }
-          if (i === 3) { this.sair(); return; }
-          ajustarVolume(i === 1 ? "vol_musica" : "vol_sfx", p[0] < LARGURA / 2 ? -0.1 : 0.1);
-        }
+      if (p) for (let i = 0; i < 5; i++) if (dentro(p, LARGURA / 2 - 230, this.posY(i) - 22, 460, 44)) {
+        this.sel = i;
+        if (i !== 4) this.confirmar = false;
+        if (i === 2 || i === 3) this.volume(i, p[0] < LARGURA / 2 ? -0.1 : 0.1); else { this.usar(i); return; }
       }
       if (ev.tipo === "tecla") {
         if (ev.code === "Escape" || ev.code === "KeyP") { desempilhar(); return; }
-        if (tem(K_CIMA, ev.code)) { this.sel = (this.sel + 3) % 4; AUDIO.tocar("menu"); }
-        else if (tem(K_BAIXO, ev.code)) { this.sel = (this.sel + 1) % 4; AUDIO.tocar("menu"); }
-        else if ((tem(K_ESQ, ev.code) || tem(K_DIR, ev.code)) && (this.sel === 1 || this.sel === 2)) ajustarVolume(this.sel === 1 ? "vol_musica" : "vol_sfx", tem(K_DIR, ev.code) ? 0.1 : -0.1);
-        else if (ev.code === "KeyR") { gravarSave(); irPara(new TelaResultado(this.jogo.p)); return; }
-        else if (tem(K_OK, ev.code)) { if (this.sel === 0) { desempilhar(); return; } if (this.sel === 3) { this.sair(); return; } }
+        if (tem(K_CIMA, ev.code) || tem(K_BAIXO, ev.code)) { this.sel = (this.sel + (tem(K_CIMA, ev.code) ? 4 : 1)) % 5; this.confirmar = false; AUDIO.tocar("menu"); }
+        else if ((tem(K_ESQ, ev.code) || tem(K_DIR, ev.code)) && (this.sel === 2 || this.sel === 3)) this.volume(this.sel, tem(K_DIR, ev.code) ? 0.1 : -0.1);
+        else if (ev.code === "KeyR") { this.salvarSair(); return; }
+        else if (tem(K_OK, ev.code)) { this.usar(this.sel); return; }
       }
     }
   }
   atualizar() {}
   desenhar(c) {
     fundoEscuro(c, this.snap);
-    painel(c, LARGURA / 2 - 260, ALTURA / 2 - 170, 520, 340, AMARELO, 215);
-    tituloBrilhante(c, "PAUSA", 48, AMARELO, LARGURA / 2, ALTURA / 2 - 120, false);
-    ["CONTINUAR", "VOLUME DA MÚSICA", "VOLUME DOS EFEITOS", "VOLTAR AO MENU"].forEach((op, i) => {
-      const y = ALTURA / 2 - 50 + i * 52;
+    painel(c, LARGURA / 2 - 260, ALTURA / 2 - 200, 520, 400, AMARELO, 215);
+    tituloBrilhante(c, "PAUSA", 48, AMARELO, LARGURA / 2, ALTURA / 2 - 148, false);
+    TelaPausa.OPCOES.forEach((op, i) => {
+      const y = this.posY(i);
       let cor = i === this.sel ? COR_DESTAQUE : BRANCO, t = op;
-      if (i === 1) t += `   < ${Math.round(SAVE.config.vol_musica * 100)}% >`;
-      if (i === 2) t += `   < ${Math.round(SAVE.config.vol_sfx * 100)}% >`;
-      if (i === 3 && this.confirmar) { t = "TOQUE DE NOVO PARA SAIR"; cor = VERMELHO; }
+      if (i === 2) t += `   < ${Math.round(SAVE.config.vol_musica * 100)}% >`;
+      if (i === 3) t += `   < ${Math.round(SAVE.config.vol_sfx * 100)}% >`;
+      if (i === 4 && this.confirmar) { t = dica("ENTER DE NOVO PARA ENCERRAR", "TOQUE DE NOVO PARA ENCERRAR"); cor = VERMELHO; }
       if (i === this.sel) { retArred(c, LARGURA / 2 - 230, y - 18, 460, 36, 8); c.fillStyle = "rgb(0,60,60)"; c.fill(); }
       texto(c, t, 20, cor, LARGURA / 2, y, "center");
     });
-    texto(c, dica("ESC continua  ·  R volta ao menu", "Toque numa opção  ·  volume: toque à esquerda ou à direita"), 13, COR_SUAVE, LARGURA / 2, ALTURA / 2 + 150, "center");
+    texto(c, dica("ESC continua  ·  R salva e volta ao menu", "Volume: toque à esquerda ou à direita"), 13, COR_SUAVE, LARGURA / 2, ALTURA / 2 + 178, "center");
   }
 }
 
@@ -585,7 +617,7 @@ class TelaLoja {
 
 class TelaResultado {
   constructor(p) {
-    this.p = p; this.t = 0; this.sel = 0;
+    this.p = p; this.t = 0; this.sel = 0; apagarPartida(p.modo);
     this.bonusPontos = (p.pontos | 0) / 40 | 0; this.bonusSetor = (p.setor - 1) * 40 + p.chefes * 60;
     this.total = p.creditos + this.bonusPontos + this.bonusSetor;
     SAVE.creditos = (SAVE.creditos | 0) + this.total; somarStat("creditos_total", this.total);
@@ -755,7 +787,21 @@ class TelaRanking {
 }
 
 // ---------------------------------------------------------------- laço principal
-let ultimo = 0, acum = 0, fpsMed = 60;
+let ultimo = 0, acum = 0, fpsMed = 60, dtMed = PASSO_MS;
+// Se o aparelho não aguenta, baixa um pouco a resolução do jogo. Se isso não ajudar (tela limitada a 30 Hz, por exemplo), desfaz.
+const RITMO = { n: 0, soma: 0, lentas: 0, antes: 0, desligado: false,
+  medir(dt) {
+    if (this.desligado || document.hidden || dt > 120) return;
+    this.soma += dt;
+    if (++this.n < 90) return;
+    const media = this.soma / this.n; this.n = 0; this.soma = 0;
+    if (this.antes) {
+      if (media > this.antes * 0.94) { ESCALA_AUTO = Math.min(1, ESCALA_AUTO / 0.85); this.desligado = true; ajustarResolucao(); }
+      this.antes = 0; this.lentas = 0; return;
+    }
+    this.lentas = media > 20.5 ? this.lentas + 1 : 0;
+    if (this.lentas >= 2 && ESCALA_AUTO > 0.62) { this.antes = media; ESCALA_AUTO *= 0.85; ajustarResolucao(); }
+  } };
 function quadro(agora) {
   requestAnimationFrame(quadro);
   let dt = agora - ultimo; ultimo = agora;
@@ -766,11 +812,18 @@ function quadro(agora) {
   const t = topo();
   if (!t) return;
   t.eventos(evs);
-  acum += dt;
+  if (dt < 60) dtMed += (dt - dtMed) * 0.05;
+  if (t instanceof TelaJogo) RITMO.medir(dt);
   let passos = 0;
-  while (acum >= PASSO_MS * 0.9 && passos < 3) { acum -= PASSO_MS; passos++; const a = topo(); if (a) a.atualizar(); }
-  if (passos === 3) acum = 0;
-  acum = Math.max(0, acum);
+  let alfa = 1;
+  if (Math.abs(dtMed - PASSO_MS) < 1.3) { // tela de 60 Hz: um passo por quadro, sem acumular sobras
+    passos = clamp(Math.round(dt / PASSO_MS), 1, 3); acum = 0;
+    for (let i = 0; i < passos; i++) { const a = topo(); if (a) a.atualizar(); }
+  } else { // 90, 120, 144 Hz ou aparelho lento: passos fixos com movimento interpolado
+    acum = Math.min(acum + dt, PASSO_MS * 4);
+    while (acum >= PASSO_MS) { acum -= PASSO_MS; const a = topo(); if (a) a.atualizar(); }
+    alfa = acum / PASSO_MS;
+  }
   AUDIO.verificar();
   // desenho (com tremor de tela)
   let ox = 0, oy = 0;
@@ -778,7 +831,7 @@ function quadro(agora) {
   const E = ESCALA_RENDER;
   if (ox || oy) { ctx.setTransform(E, 0, 0, E, 0, 0); ctx.fillStyle = "#000"; ctx.fillRect(0, 0, LARGURA, ALTURA); }
   ctx.setTransform(E, 0, 0, E, ox * E, oy * E);
-  topo().desenhar(ctx);
+  topo().desenhar(ctx, alfa);
   ctx.setTransform(E, 0, 0, E, 0, 0);
   NOTIF.desenhar(ctx);
   if (SAVE.config.fps) texto(ctx, `FPS ${Math.round(fpsMed)}`, 13, fpsMed >= 55 ? [100, 255, 100] : fpsMed > 35 ? [255, 200, 80] : [255, 60, 60], LARGURA / 2, ALTURA - 18, "center");
@@ -813,7 +866,19 @@ async function iniciar() {
   await pSom;
   carreg.pronto = true;
   verificarConquistas(); gravarLocal();
+  // fechou, trocou de app ou recebeu ligação: guarda a partida antes de tudo
+  const guardar = () => { const p = partidaAberta(); if (p) guardarPartida(p); };
+  document.addEventListener("visibilitychange", () => { if (document.hidden) { guardar(); if (AUDIO.ok) AUDIO.ac.suspend().catch(() => {}); } else AUDIO.destravar(); });
+  addEventListener("pagehide", guardar);
+  // chamadas do aplicativo Android
+  window.ASTER_PAUSAR = () => { guardar(); ENTRADA.eventos.push({ tipo: "foco" }); if (AUDIO.ok) AUDIO.ac.suspend().catch(() => {}); };
+  window.ASTER_VOLTAR_APP = () => AUDIO.destravar();
+  window.ASTER_ESC = () => {
+    if (FORM_CONTA.aberto()) { FORM_CONTA.fechar(); return "ok"; }
+    if (topo() instanceof TelaMenu || topo() instanceof TelaCarregamento) return "sair";
+    ENTRADA.eventos.push({ tipo: "tecla", code: "Escape" }); return "ok";
+  };
   NUVEM.iniciar();
-  if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) navigator.serviceWorker.register("sw.js").catch((e) => console.warn("sw", e));
+  if (!NATIVO && "serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) navigator.serviceWorker.register("sw.js").catch((e) => console.warn("sw", e));
 }
 iniciar();

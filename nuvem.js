@@ -172,6 +172,9 @@ function juntarSaves(local, nuvem, mesmaConta) {
   if (!mesmaConta) local.creditos = (local.creditos | 0) + (nuvem.creditos | 0);
   else if (novo) local.creditos = nuvem.creditos | 0;
   if (novo) for (const k of ["nave_sel", "rastro", "modo"]) if (nuvem[k] !== undefined) local[k] = nuvem[k];
+  // partida em andamento: vale a mais recente
+  const lp = local.partidas || (local.partidas = {});
+  for (const [m, v] of Object.entries(nuvem.partidas || {})) if (v && (v.em || 0) > ((lp[m] && lp[m].em) || 0)) lp[m] = v;
   if (!local.naves.includes(local.nave_sel)) local.nave_sel = 0;
   local._mod = Math.max(local._mod || 0, nuvem._mod || 0, Date.now());
   if (nuvem._presente) local._presente = true;

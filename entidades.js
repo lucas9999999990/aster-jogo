@@ -50,6 +50,21 @@ async function carregarRecursos(progresso) {
     if (!REC._ast.has(k)) { const s = novoCanvas(diam, diam); s.getContext("2d").drawImage(REC.asteroides[tipo], 0, 0, diam, diam); REC._ast.set(k, s); }
     return REC._ast.get(k);
   };
+  aquecer();
+}
+// Desenha tudo uma vez ainda no carregamento, para a placa de vídeo já ter as imagens prontas.
+function aquecer() {
+  for (let i = 0; i < 9; i++) { REC.lamina(NAVES[i].cor); for (const [, cor] of CORES_RASTRO) REC.fantasma(i, cor); }
+  for (let t = 0; t < REC.asteroides.length; t++) for (const [raio] of Object.values(AST_TAM)) REC.asteroide(t, Math.round(raio * 2.5));
+  for (const [, cor] of CORES_RASTRO) for (let n = 6; n <= 84; n += 3) chamaMotor(cor, n);
+  const cores = [...NAVES.map((n) => n.cor), ...CORES_CHEFE, ...CORES_RASTRO.map((r) => r[1]), ...REC.coresAsteroide, BRANCO, AMARELO, CIANO, [255, 120, 60], [255, 150, 50], [255, 200, 80], [255, 160, 60]];
+  const sprites = [...Object.values(IMG), ...REC.navesBranco, ...Object.values(REC.inimigos).flat(), ...REC.cargueiroEsq, ...REC.chefes.flat(), ...REC.lasers,
+    ...Object.values(REC.orbs), REC.missil, REC.refletido, REC.droneLaser, REC.laserFrenesi, ...REC._lam.values(), ...REC._fant.values(), ...REC._ast.values(), ..._chama.values(),
+    vinheta([255, 190, 40]), vinheta([255, 30, 40]), vinheta([200, 20, 30])];
+  for (const cor of cores) for (const m of [0, 0.4, 0.5]) for (const r of [8, 40]) sprites.push(glowSprite(r, misturar(cor, BRANCO, m)));
+  ctx.save(); ctx.globalAlpha = 0.004;
+  for (const s of sprites) if (s) ctx.drawImage(s, 0, 0, 8, 8);
+  ctx.restore();
 }
 
 // ================================================================ FUNDO
@@ -196,8 +211,8 @@ class Efeitos {
       if (p.tipo === "glow") {
         const r = Math.max(2, p.tam * (0.4 + 0.6 * f));
         const s = glowSprite(r, p.cor);
-        c.globalAlpha = f > 0.12 ? Math.round(f * 4) / 4 : 0.12;
-        c.drawImage(s, p.x - s.width / 2, p.y - s.height / 2);
+        c.globalAlpha = Math.max(0.12, f) * GLOW_ALFA;
+        c.drawImage(s, p.x - r, p.y - r, r * 2, r * 2);
       } else if (p.tipo === "brasa") {
         c.globalAlpha = f; c.fillStyle = css(p.cor); c.fillRect(p.x, p.y, 2, 2);
       }
